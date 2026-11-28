@@ -30,6 +30,22 @@ export default [
 		}
 	},
 	{
+		// Rune modules: the svelte parser, with TypeScript inside.
+		files: ['**/*.svelte.ts', '**/*.svelte.js'],
+		languageOptions: {
+			parserOptions: {
+				parser: tseslint.parser
+			}
+		}
+	},
+	{
+		// CommonJS tooling (Jest transformers).
+		files: ['**/*.cjs'],
+		rules: {
+			'@typescript-eslint/no-require-imports': 'off'
+		}
+	},
+	{
 		ignores: [
 			'.DS_Store',
 			'node_modules/',

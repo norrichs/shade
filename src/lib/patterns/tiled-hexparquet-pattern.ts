@@ -1,3 +1,4 @@
+import { deepClone } from '#lib/deep-clone.js';
 import type { BandCutPattern, PathSegment, Quadrilateral, TiledPatternConfig } from '#lib/types.js';
 import type { IndexPair } from './spec-types';
 import type { FacetSnapRule } from './adjust/snap-adjacent-facets';
@@ -275,7 +276,7 @@ export const adjustHexparquetAfterTiling = (
 				const partnerFacet = partner.facets[partnerIndex];
 				if (!facet.quad || !partnerFacet.quad) return facet;
 				const source = alignPrevBandPath(partnerFacet.path, partnerFacet.quad, facet.quad);
-				const path = structuredClone(facet.path);
+				const path = deepClone(facet.path);
 				replaceInPlace({ pairs: getHexparquetAcrossBandPairs(f, columns), target: path, source });
 				return { ...facet, path };
 			})
@@ -289,7 +290,7 @@ export const adjustHexparquetAfterTiling = (
 		return {
 			...band,
 			facets: band.facets.map((facet, f) => {
-				const path = structuredClone(facet.path);
+				const path = deepClone(facet.path);
 				removeInPlace({
 					indices: getHexparquetDropIndices(f, columns, { hasLeftPartner, keepPartnerSeam }),
 					target: path

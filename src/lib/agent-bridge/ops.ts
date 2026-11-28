@@ -1,3 +1,4 @@
+import { deepClone } from '#lib/deep-clone.js';
 import { get, type Readable, type Writable } from 'svelte/store';
 import {
 	superConfigStore,
@@ -111,10 +112,11 @@ const undoStack: Snapshot[] = [];
 const UNDO_LIMIT = 30;
 
 const snapshot = (label: string) => {
+	// Copies: the stores hold live proxies that later edits change in place.
 	undoStack.push({
-		super: get(superConfigStore),
-		pattern: get(patternConfigStore),
-		view: get(viewControlStore),
+		super: deepClone(get(superConfigStore)),
+		pattern: deepClone(get(patternConfigStore)),
+		view: deepClone(get(viewControlStore)),
 		label
 	});
 	if (undoStack.length > UNDO_LIMIT) undoStack.shift();

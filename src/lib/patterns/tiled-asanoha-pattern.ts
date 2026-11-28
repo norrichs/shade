@@ -1,3 +1,4 @@
+import { deepClone } from '#lib/deep-clone.js';
 import { Vector3 } from 'three';
 import type { BandCutPattern, PathSegment, Quadrilateral, TiledPatternConfig } from '#lib/types.js';
 import { removeInPlace } from './tesselation/shared/helpers';
@@ -215,7 +216,7 @@ export const adjustAsanohaAfterTiling = (
 		const last = band.facets.length - 1;
 
 		const facets = band.facets.map((facet, f) => {
-			const path = structuredClone(facet.path);
+			const path = deepClone(facet.path);
 			removeInPlace({
 				indices: getAsanohaDropIndices(f, columns, {
 					hasLeftPartner,

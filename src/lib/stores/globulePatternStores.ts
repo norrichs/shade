@@ -1,4 +1,5 @@
-import { AUTO_PERSIST_KEY, bootstrapShouldUsePersisted, persistable } from '#lib/persistable.js';
+import { AUTO_PERSIST_KEY, bootstrapShouldUsePersisted } from '#lib/persistable.js';
+import { configStore } from '#lib/stores/config-store.svelte.js';
 import { generateDefaultGlobulePatternConfig } from '#lib/shades-config.js';
 import type {
 	GlobulePatternConfig,
@@ -13,7 +14,7 @@ import { derived } from 'svelte/store';
 import { loadPersistedOrDefault } from './stores';
 import { patternFilterSet } from './patternFilterSetStore';
 
-export const patternConfigStore = persistable<GlobulePatternConfig>(
+export const patternConfigStore = configStore<GlobulePatternConfig>(
 	((): GlobulePatternConfig => {
 		const config = loadPersistedOrDefault(
 			bootstrapShouldUsePersisted(),
@@ -32,33 +33,40 @@ export type PatternGenerationConfig = {
 	showBands: boolean;
 	range: ProjectionRange;
 	patternSource: PatternSource;
-	/**
-	 * Per-tube split positions. Lives here, in the generation config, rather
-	 * than being read at generation time, because this store is what decides
-	 * whether to regenerate: it JSON-compares itself against the last value
-	 * (`:47-51`) so view-only changes do not re-trigger the worker. A split that
-	 * is not in this object produces no regeneration when it changes.
-	 */
+	/** Per-tube split positions. */
 	splits?: SplitConfig;
 };
 
 let lastGenerationConfigJson = '';
 
+/**
+ * Exactly the pattern config that 2D generation reads, deduped by JSON so
+ * view-only changes (zoom, pan, display toggles) don't re-trigger the worker.
+ * The fields copied here are declared centrally as
+ * PATTERN_GENERATION_DEPENDENCIES (config-dependencies.ts), and
+ * config-dependencies.test.ts checks this builder against that list: a field
+ * left out here would never regenerate.
+ */
+export const buildPatternGenerationConfig = (
+	patternConfig: GlobulePatternConfig,
+	filterEngaged: boolean
+): PatternGenerationConfig => ({
+	patternTypeConfig: patternConfig.patternTypeConfig,
+	pixelScale: patternConfig.patternConfig.pixelScale,
+	showBands: patternConfig.patternViewConfig.showBands,
+	// An engaged click filter replaces the numerical range, and may name
+	// bands outside it, so generate every tube while one is engaged. The
+	// JSON guard below keeps further clicks from regenerating.
+	range: filterEngaged ? {} : patternConfig.patternViewConfig.range,
+	patternSource: patternConfig.patternViewConfig.patternSource ?? 'projection',
+	splits: patternConfig.patternConfig.splits
+});
+
 export const patternGenerationConfig = derived<
 	[typeof patternConfigStore, typeof patternFilterSet],
 	PatternGenerationConfig
 >([patternConfigStore, patternFilterSet], ([$patternConfigStore, $patternFilterSet], set) => {
-	const config: PatternGenerationConfig = {
-		patternTypeConfig: $patternConfigStore.patternTypeConfig,
-		pixelScale: $patternConfigStore.patternConfig.pixelScale,
-		showBands: $patternConfigStore.patternViewConfig.showBands,
-		// An engaged click filter replaces the numerical range, and may name
-		// bands outside it, so generate every tube while one is engaged. The
-		// JSON guard below keeps further clicks from regenerating.
-		range: $patternFilterSet ? {} : $patternConfigStore.patternViewConfig.range,
-		patternSource: $patternConfigStore.patternViewConfig.patternSource ?? 'projection',
-		splits: $patternConfigStore.patternConfig.splits
-	};
+	const config = buildPatternGenerationConfig($patternConfigStore, !!$patternFilterSet);
 	const json = JSON.stringify(config);
 	if (json !== lastGenerationConfigJson) {
 		lastGenerationConfigJson = json;

@@ -1,4 +1,5 @@
-import { AUTO_PERSIST_KEY, bootstrapShouldUsePersisted, persistable } from '#lib/persistable.js';
+import { AUTO_PERSIST_KEY, bootstrapShouldUsePersisted } from '#lib/persistable.js';
+import { configStore } from '#lib/stores/config-store.svelte.js';
 import { loadPersistedOrDefault } from './stores';
 
 export type ShowProjectionGeometries = {
@@ -61,7 +62,7 @@ const defaultViewControls = (): ViewControls => ({
 	}
 });
 
-export const viewControlStore = persistable<ViewControls>(
+export const viewControlStore = configStore<ViewControls>(
 	((): ViewControls => {
 		const config = loadPersistedOrDefault(bootstrapShouldUsePersisted(), defaultViewControls);
 		return config;

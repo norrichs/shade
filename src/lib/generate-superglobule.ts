@@ -1,3 +1,4 @@
+import { deepClone } from '#lib/deep-clone.js';
 import { generateGlobuleTube } from './generate-shape';
 import { generateTempId } from './id-handler';
 import { makeProjection } from './projection-geometry/generate-projection';
@@ -135,7 +136,7 @@ const generateGlobuleTubes = (subGlobuleConfigs: SubGlobuleConfig[]): Tube[] => 
 
 export const cloneGlobuleConfig = (original: GlobuleConfig): GlobuleConfig => {
 	return {
-		...structuredClone(original),
+		...deepClone(original),
 		id: generateTempId('glb')
 	};
 };

@@ -6,6 +6,8 @@ export default {
 	testMatch: ['**/__tests__/**/*.test.ts', '**/?(*.)+(spec|test).ts'],
 	testPathIgnorePatterns: ['<rootDir>/tests/test.ts'],
 	transform: {
+		// Rune modules first: they also match the plain `.ts` rule below.
+		'^.+\\.svelte\\.(ts|js)$': '<rootDir>/jest/svelte-module-transformer.cjs',
 		'^.+\\.ts$': [
 			'ts-jest',
 			{

@@ -1,3 +1,4 @@
+import { deepClone } from '#lib/deep-clone.js';
 import type { BandCutPattern, PathSegment, Quadrilateral } from '#lib/types.js';
 import type { GlobuleAddress_Facet } from '#lib/projection-geometry/types.js';
 import { resolvePair } from './partner-pair-resolver';
@@ -102,10 +103,8 @@ export const resolveBaseAndPartners = (
 	const base: ResolvedBase = {
 		address: baseAddress,
 		quad: baseFacet.quad,
-		path: structuredClone(baseFacet.path),
-		originalPath: baseFacet.meta?.originalPath
-			? structuredClone(baseFacet.meta.originalPath)
-			: undefined
+		path: deepClone(baseFacet.path),
+		originalPath: baseFacet.meta?.originalPath ? deepClone(baseFacet.meta.originalPath) : undefined
 	};
 
 	const sameBandTop = (): ResolvedPartner | null => {
@@ -118,8 +117,8 @@ export const resolveBaseAndPartners = (
 			baseIsTarget: true,
 			address: { ...baseAddress, facet: baseAddress.facet + 1 },
 			quad: next.quad,
-			path: structuredClone(next.path),
-			originalPath: next.meta?.originalPath ? structuredClone(next.meta.originalPath) : undefined
+			path: deepClone(next.path),
+			originalPath: next.meta?.originalPath ? deepClone(next.meta.originalPath) : undefined
 		};
 	};
 
@@ -135,8 +134,8 @@ export const resolveBaseAndPartners = (
 			baseIsTarget: false,
 			address: { ...baseAddress, facet: baseAddress.facet - 1 },
 			quad: prev.quad,
-			path: structuredClone(prev.path),
-			originalPath: prev.meta?.originalPath ? structuredClone(prev.meta.originalPath) : undefined
+			path: deepClone(prev.path),
+			originalPath: prev.meta?.originalPath ? deepClone(prev.meta.originalPath) : undefined
 		};
 	};
 
@@ -197,9 +196,9 @@ export const resolveBaseAndPartners = (
 			baseIsTarget: true,
 			address: { ...left.address, facet: index },
 			quad: transformQuadFn(facet.quad, fn),
-			path: transformPathFn(structuredClone(facet.path), fn),
+			path: transformPathFn(deepClone(facet.path), fn),
 			originalPath: facet.meta?.originalPath
-				? transformPathFn(structuredClone(facet.meta.originalPath), fn)
+				? transformPathFn(deepClone(facet.meta.originalPath), fn)
 				: undefined
 		};
 	};
@@ -227,9 +226,9 @@ export const resolveBaseAndPartners = (
 				baseIsTarget: false,
 				address: { ...right.address, facet: index },
 				quad: transformQuadFn(facet.quad, fn),
-				path: transformPathFn(structuredClone(facet.path), fn),
+				path: transformPathFn(deepClone(facet.path), fn),
 				originalPath: facet.meta?.originalPath
-					? transformPathFn(structuredClone(facet.meta.originalPath), fn)
+					? transformPathFn(deepClone(facet.meta.originalPath), fn)
 					: undefined
 			};
 		}

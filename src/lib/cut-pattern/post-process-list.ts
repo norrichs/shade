@@ -1,3 +1,4 @@
+import { deepClone } from '#lib/deep-clone.js';
 /**
  * Several post-process configs, each producing its own group of pages.
  *
@@ -55,7 +56,7 @@ export const splitPostProcessList = (
 export const addPostProcess = (list: PostProcessConfig[], index: number): PostProcessConfig[] => {
 	const source = list[index];
 	if (!source) return list;
-	const copy = structuredClone(source);
+	const copy = deepClone(source);
 	delete copy.name;
 	return [...list.slice(0, index + 1), copy, ...list.slice(index + 1)];
 };

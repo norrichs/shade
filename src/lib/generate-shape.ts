@@ -1,3 +1,4 @@
+import { deepClone } from '#lib/deep-clone.js';
 import { makePrototypeAt, type PrototypeAt } from '#lib/gcs/gcs-blend.js';
 import { validateShapeConfigs, type GcsValidation } from '#lib/gcs/validate-shape-configs.js';
 import { CurvePath, Vector2, Vector3, CubicBezierCurve, Triangle } from 'three';
@@ -135,7 +136,7 @@ const normalizeConfigPoints = (
 		| { maxLength?: number; normalizationRatio: number }
 ): ShapeConfig => {
 	const lengths: number[] = [];
-	const normalizedShapeConfig: ShapeConfig = structuredClone(shapeConfig);
+	const normalizedShapeConfig: ShapeConfig = deepClone(shapeConfig);
 	let ratio: number;
 	if (typeof config.maxLength === 'number') {
 		normalizedShapeConfig.curves.forEach((curve) =>
@@ -812,7 +813,7 @@ const getRenderable = (config: RenderConfig, shapes: (Level | Strip)[]): (Level 
  */
 
 export const generateGlobuleData = (configStore: GlobuleConfig): GlobuleData => {
-	const config = structuredClone(configStore);
+	const config = deepClone(configStore);
 	const prototypeAt = buildPrototypeAt(config);
 	const levels = generateLevelSet2(
 		config.levelConfig,
@@ -848,7 +849,7 @@ export const generateGlobuleTube = (
 	configStore: GlobuleConfig,
 	address: GlobuleAddress_Tube = { globule: 0, tube: 0 }
 ): Tube => {
-	const config = structuredClone(configStore);
+	const config = deepClone(configStore);
 	const prototypeAt = buildPrototypeAt(config);
 	const sections = generateSections(
 		config.levelConfig,

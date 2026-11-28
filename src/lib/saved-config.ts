@@ -4,6 +4,11 @@ import type { ViewControls } from '#lib/stores/viewControlStore.js';
 import type { TiledPatternSpec } from '#lib/patterns/spec-types.js';
 import { normalizeVoronoiConfig } from '#lib/voronoi/migrate-voronoi-config.js';
 import { migrateGlobulePatternConfig } from '#lib/validators.js';
+import { materializePolyhedronTransforms } from '#lib/projection-geometry/migrate-polyhedron-transform.js';
+
+/** Every migration a loaded or persisted SuperGlobuleConfig goes through. */
+export const normalizeSuperGlobuleConfig = (config: SuperGlobuleConfig): SuperGlobuleConfig =>
+	materializePolyhedronTransforms(normalizeShapeConfigs(normalizeVoronoiConfig(config)));
 
 /**
  * Versioned envelope persisted as a saved config's `configJson`.
@@ -98,9 +103,7 @@ export const parseSavedConfig = (raw: string): ParsedSavedConfig => {
 	// Legacy v1: the row itself is a SuperGlobuleConfig.
 	if (parsed?.type === 'SuperGlobuleConfig') {
 		return {
-			superGlobuleConfig: normalizeShapeConfigs(
-				normalizeVoronoiConfig(parsed as SuperGlobuleConfig)
-			),
+			superGlobuleConfig: normalizeSuperGlobuleConfig(parsed as SuperGlobuleConfig),
 			tilePatternSpecs: []
 		};
 	}
@@ -108,7 +111,7 @@ export const parseSavedConfig = (raw: string): ParsedSavedConfig => {
 	// v2 / v3 envelope.
 	const envelope = parsed as SavedConfigEnvelope;
 	return {
-		superGlobuleConfig: normalizeShapeConfigs(normalizeVoronoiConfig(envelope.superGlobuleConfig)),
+		superGlobuleConfig: normalizeSuperGlobuleConfig(envelope.superGlobuleConfig),
 		globulePatternConfig: envelope.globulePatternConfig
 			? migrateGlobulePatternConfig(envelope.globulePatternConfig)
 			: undefined,

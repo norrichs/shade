@@ -1,3 +1,4 @@
+import { deepClone } from '#lib/deep-clone.js';
 import type { PathSegment, Quadrilateral } from '#lib/types.js';
 import { getAngle, rotatePS, translatePS } from '../utils';
 
@@ -13,7 +14,7 @@ export const alignPrevBandPath = (
 ): PathSegment[] => {
 	const offset = { x: referenceQuad.a.x - prevQuad.b.x, y: referenceQuad.a.y - prevQuad.b.y };
 	const angle = getAngle(referenceQuad.a, referenceQuad.d) - getAngle(prevQuad.b, prevQuad.c);
-	const translated = translatePS(structuredClone(path), offset.x, offset.y);
+	const translated = translatePS(deepClone(path), offset.x, offset.y);
 	return rotatePS(translated, angle, referenceQuad.a);
 };
 
@@ -29,6 +30,6 @@ export const alignNextBandPath = (
 ): PathSegment[] => {
 	const offset = { x: referenceQuad.b.x - nextQuad.a.x, y: referenceQuad.b.y - nextQuad.a.y };
 	const angle = getAngle(referenceQuad.b, referenceQuad.c) - getAngle(nextQuad.a, nextQuad.d);
-	const translated = translatePS(structuredClone(path), offset.x, offset.y);
+	const translated = translatePS(deepClone(path), offset.x, offset.y);
 	return rotatePS(translated, angle, referenceQuad.b);
 };

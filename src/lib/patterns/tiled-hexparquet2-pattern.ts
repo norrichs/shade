@@ -1,3 +1,4 @@
+import { deepClone } from '#lib/deep-clone.js';
 import type {
 	BandCutPattern,
 	PathSegment,
@@ -392,7 +393,7 @@ export const adjustHexparquet2AfterTiling = (
 		const joints: Joint[][] = band.facets.map(() => []);
 
 		const paths = band.facets.map((facet, f) => {
-			const path = structuredClone(facet.path);
+			const path = deepClone(facet.path);
 			removeInPlace({
 				indices: getHexparquet2DropIndices(f, columns, { hasLeftPartner, interBand }),
 				target: path

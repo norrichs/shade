@@ -1,3 +1,4 @@
+import { deepClone } from '#lib/deep-clone.js';
 import type { BezierConfig, GcsBlend, LevelPrototype } from '#lib/types.js';
 
 /** The cross-section prototype at silhouette parameter `t` (0..1). */
@@ -22,7 +23,7 @@ export const easeCurve = (x1: number, y1: number, x2: number, y2: number): Bezie
 export const DEFAULT_GCS_EASE: GcsBlend = { mode: 'bezier', curve: easeCurve(0.42, 0, 0.58, 1) };
 
 /** A fresh copy of the default, for writing into a config. */
-export const defaultGcsBlend = (): GcsBlend => structuredClone(DEFAULT_GCS_EASE);
+export const defaultGcsBlend = (): GcsBlend => deepClone(DEFAULT_GCS_EASE);
 
 const clamp01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
 

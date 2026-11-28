@@ -1,3 +1,4 @@
+import { deepClone } from '#lib/deep-clone.js';
 import type {
 	Band,
 	PathSegment,
@@ -413,7 +414,7 @@ export const generateTiling = ({
 		const hasEndPartner = !!(seamEndPartner ?? endPartner);
 
 		const cuttablePattern: CutPattern[] = adjustedPatternBand.map((facet, facetIndex) => {
-			const quad = structuredClone(quadBand[facetIndex % quadBand.length]);
+			const quad = deepClone(quadBand[facetIndex % quadBand.length]);
 			// The anchor index is resolved PER PIECE, not against the parent band:
 			// every piece is its own physical part and needs its own label. A
 			// parent-relative index would match inside one piece only, leaving every

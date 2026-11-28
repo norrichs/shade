@@ -317,7 +317,10 @@ All types defined in `src/lib/types.ts` (31KB):
 Reactive Svelte stores with complex derivation chains:
 
 - Config stores automatically trigger recomputation
-- Use `persistable.ts` wrapper for localStorage persistence
+- The three config stores (`superConfigStore`, `patternConfigStore`, `viewControlStore`) are `configStore`s (`src/lib/stores/config-store.svelte.ts`): each value is one deep `$state` proxy, so any edit (bind chains, in-place mutation, `set`) is seen. Editors may bind or mutate freely; don't add per-editor "commit" workarounds
+- What a change regenerates is decided only in `src/lib/stores/config-dependencies.ts` (per-pipeline geometry keys, pattern generation fields). A new config field must be claimed there, or `config-dependencies.test.ts` fails
+- Clone config with `deepClone` (`src/lib/deep-clone.ts`), never `structuredClone`, which throws on proxies; keep configs plain data (no Three.js objects)
+- Use `persistable.ts` wrapper for localStorage persistence of other stores
 - `derived()` stores are extensively used - understand dependencies before modifying
 - All stores in `src/lib/stores/`
 

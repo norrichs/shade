@@ -1,7 +1,8 @@
-import { normalizeShapeConfigs } from '#lib/gcs/migrate-shape-configs.js';
+import { normalizeSuperGlobuleConfig } from '#lib/saved-config.js';
 import { applyBlocks, backfillBlocked, gcsBlockedPipelines } from '#lib/gcs/gcs-gates.js';
 import { validateGlobuleShapeConfigs } from '#lib/generate-shape.js';
-import { AUTO_PERSIST_KEY, bootstrapShouldUsePersisted, persistable } from '#lib/persistable.js';
+import { AUTO_PERSIST_KEY, bootstrapShouldUsePersisted } from '#lib/persistable.js';
+import { configStore } from '#lib/stores/config-store.svelte.js';
 import { generateDefaultSuperGlobuleConfig } from '#lib/shades-config.js';
 import type {
 	Id,
@@ -20,7 +21,6 @@ import { computeTubeOpenings, type TubeOpening } from '#lib/tube-openings.js';
 import type { GlobuleAddress_Facet } from '#lib/projection-geometry/types.js';
 import { derived, writable, get } from 'svelte/store';
 import { loadPersistedOrDefault } from './stores';
-import { normalizeVoronoiConfig } from '#lib/voronoi/migrate-voronoi-config.js';
 import { generateSuperGlobule } from '#lib/generate-superglobule.js';
 import {
 	EMPTY_PATTERN_RESULT,
@@ -54,6 +54,8 @@ import {
 } from '#lib/cut-pattern/seam-deviation-notice.js';
 import { collectBandNotices, createBandNoticeNotifier } from '#lib/cut-pattern/band-notice.js';
 import { viewControlStore, type ViewControls } from './viewControlStore';
+import { geometryKey, patternSuperConfigKey } from './config-dependencies';
+import { deepClone } from '#lib/deep-clone.js';
 import { Box3, Vector3 } from 'three';
 
 // True while either the 3D geometry or the 2D patterns are being generated in the worker.
@@ -194,15 +196,13 @@ function extractMeshData(
 }
 
 // SUPER CONFIGS
-export const superConfigStore = persistable<SuperGlobuleConfig>(
+export const superConfigStore = configStore<SuperGlobuleConfig>(
 	((): SuperGlobuleConfig => {
-		const config = normalizeShapeConfigs(
-			normalizeVoronoiConfig(
-				loadPersistedOrDefault(
-					bootstrapShouldUsePersisted(),
-					generateDefaultSuperGlobuleConfig
-				) as SuperGlobuleConfig
-			)
+		const config = normalizeSuperGlobuleConfig(
+			loadPersistedOrDefault(
+				bootstrapShouldUsePersisted(),
+				generateDefaultSuperGlobuleConfig
+			) as SuperGlobuleConfig
 		);
 		console.log('SUPER GLOBULE CONFIG STORE', { config });
 		return config;
@@ -247,6 +247,9 @@ function triggerAsyncGeneration(config: SuperGlobuleConfig): void {
 
 	// Debounce rapid config changes (e.g., while dragging sliders)
 	debounceTimeout = setTimeout(async () => {
+		// Generate from a snapshot: the live config is a proxy that later edits
+		// change in place, and this request's result handling reads it again.
+		config = deepClone(config);
 		// Clear previous error when attempting new generation
 		workerError.set(null);
 
@@ -296,64 +299,55 @@ function triggerAsyncGeneration(config: SuperGlobuleConfig): void {
 	}, 50); // 50ms debounce
 }
 
-// Subscribe to config changes and trigger async generation
+// Generation is driven by one structural key (config-dependencies.ts): what the
+// gated-on pipelines read, plus the gates. Config stores report every change,
+// however it was made; only a change to that key regenerates. This replaces
+// separate config and gate subscriptions, and drops no-op regenerations such as
+// a rename-free re-set, an edit to a gated-off pipeline, or a render-only view
+// flag.
+let lastGeometryKey: string | null = null;
+
+const currentGeometryKey = (): string =>
+	geometryKey(get(superConfigStore), pipelineGatesFromViewControls(get(viewControlStore)));
+
 if (browser) {
-	superConfigStore.subscribe((config) => {
-		// Check if we're in 2d-only mode - if so, switch back to continuous
-		const currentMode = get(computationMode);
-		const manual = get(isManualMode);
-
-		if (currentMode === '2d-only' && isInitialized) {
-			console.log(
-				'MODE TRANSITION: Geometry config changed in 2d-only mode, switching to continuous'
-			);
-			computationMode.set('continuous');
-			// The mode transition handler will trigger regeneration
-			return;
-		}
-
-		// MANUAL MODE: Don't auto-generate, just mark pending
-		if (manual && isInitialized) {
-			console.log('MANUAL MODE: Config changed, marking pending (not auto-generating)');
-			hasPendingChanges.set(true);
-			return;
-		}
+	const onGenerationInputs = () => {
+		const key = currentGeometryKey();
+		if (key === lastGeometryKey) return;
+		lastGeometryKey = key;
 
 		// The first generation used to run synchronously "for fast first render"; on a
 		// large model that is a ~45 s freeze on every page load. Every generation now
 		// goes through the worker; `superGlobuleStore` serves an empty model until the
 		// first result lands and the header shows the working indicator meanwhile.
-		isInitialized = true;
-		triggerAsyncGeneration(config);
-	});
-
-	// Generation now depends on the viewControl pipeline gates, so a gate flip must
-	// re-trigger generation. Only the `any` flags affect generation; the render-only
-	// sub-flags (bands/facets/sections/...) are ignored here to avoid needless work.
-	let prevGateKey: string | null = null;
-	viewControlStore.subscribe((vc) => {
-		const g = pipelineGatesFromViewControls(vc);
-		const key = `${g.globuleTube}|${g.projection}|${g.voronoi}`;
-		if (prevGateKey === null) {
-			prevGateKey = key; // skip the initial subscription call
+		if (!isInitialized) {
+			isInitialized = true;
+			triggerAsyncGeneration(get(superConfigStore));
 			return;
 		}
-		if (key === prevGateKey) return; // render-only sub-flag change — no regen
-		prevGateKey = key;
-		if (!isInitialized) return;
 
-		const currentMode = get(computationMode);
-		if (currentMode === '2d-only') {
-			// Mirror config-change behavior: leaving 2d-only triggers regeneration.
+		// Geometry inputs changed in 2d-only mode: switch back to continuous; the
+		// mode transition handler below regenerates.
+		if (get(computationMode) === '2d-only') {
+			console.log(
+				'MODE TRANSITION: Geometry inputs changed in 2d-only mode, switching to continuous'
+			);
 			computationMode.set('continuous');
 			return;
 		}
+
+		// MANUAL MODE: Don't auto-generate, just mark pending
 		if (get(isManualMode)) {
+			console.log('MANUAL MODE: Geometry inputs changed, marking pending (not auto-generating)');
 			hasPendingChanges.set(true);
 			return;
 		}
+
 		triggerAsyncGeneration(get(superConfigStore));
-	});
+	};
+
+	superConfigStore.subscribe(onGenerationInputs);
+	viewControlStore.subscribe(onGenerationInputs);
 
 	// Subscribe to worker errors and show toast notifications
 	workerError.subscribe((error) => {
@@ -445,9 +439,28 @@ const emptySuperGlobule = (superGlobuleConfigId: Id): SuperGlobule => ({
 	voronoiResult: undefined
 });
 
+// The super config, re-emitted only when a path that pattern generation or the
+// placeholder model reads changes (PATTERN_SUPER_CONFIG_DEPENDENCIES: the id).
+// Geometry edits reach those consumers through a new worker result instead, so
+// an edit no longer re-emits the outgoing geometry, which used to queue a
+// throwaway pattern build for it.
+let lastSuperConfigIdKey: string | null = null;
+const superConfigById = derived<typeof superConfigStore, SuperGlobuleConfig>(
+	superConfigStore,
+	($config, set) => {
+		const key = patternSuperConfigKey($config);
+		if (key !== lastSuperConfigIdKey) {
+			lastSuperConfigIdKey = key;
+			set($config);
+		}
+	}
+);
+
 // Derived store that provides the SuperGlobule (with fallback for SSR)
 export const superGlobuleStore = derived(
-	[superGlobuleInternal, superConfigStore],
+	// Outside the browser the model is generated synchronously from the whole
+	// config, so it must follow every config change.
+	[superGlobuleInternal, browser ? superConfigById : superConfigStore],
 	([$superGlobuleInternal, $superConfigStore]) => {
 		// If we have a result from the worker, use it
 		if ($superGlobuleInternal) {
@@ -530,7 +543,7 @@ type PatternInputs = [
 const patternInputs = derived(
 	[
 		superGlobuleStore,
-		superConfigStore,
+		superConfigById,
 		patternGenerationConfig,
 		patternGates,
 		computationMode,

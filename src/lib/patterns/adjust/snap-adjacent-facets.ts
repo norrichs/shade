@@ -1,3 +1,4 @@
+import { deepClone } from '#lib/deep-clone.js';
 import type { PathSegment, Quadrilateral } from '#lib/types.js';
 import type { IndexPair } from '../spec-types';
 import { replaceInPlace } from '../tesselation/shared/helpers';
@@ -34,7 +35,7 @@ export const snapAdjacentFacets = (
 			const prevQuad = quadBand[last];
 			return rotatePS(
 				translatePS(
-					structuredClone(patternBand[last]),
+					deepClone(patternBand[last]),
 					thisQuad.a.x - prevQuad.d.x,
 					thisQuad.a.y - prevQuad.d.y
 				),
@@ -48,7 +49,7 @@ export const snapAdjacentFacets = (
 		const nextQuad = quadBand[0];
 		return rotatePS(
 			translatePS(
-				structuredClone(patternBand[0]),
+				deepClone(patternBand[0]),
 				thisQuad.d.x - nextQuad.a.x,
 				thisQuad.d.y - nextQuad.a.y
 			),
@@ -57,7 +58,7 @@ export const snapAdjacentFacets = (
 	};
 
 	return patternBand.map((facet, i) => {
-		const output = structuredClone(facet);
+		const output = deepClone(facet);
 		for (const rule of getRules(i)) {
 			const source = getSource(i, rule.from);
 			if (source) replaceInPlace({ pairs: rule.pairs, target: output, source });

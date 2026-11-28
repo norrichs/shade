@@ -1,3 +1,4 @@
+import { deepClone } from '#lib/deep-clone.js';
 import { Vector3 } from 'three';
 import type {
 	BandCutPattern,
@@ -323,7 +324,7 @@ export const adjustSimpleHexAfterTiling = (
 			!next && lastQuad ? endAction(band, 'end', lastQuad, termination, tubes) : undefined;
 
 		const paths = band.facets.map((facet, f) => {
-			const path = structuredClone(facet.path);
+			const path = deepClone(facet.path);
 			// Drops read the facet's own lines, so they run before anything is appended.
 			if (f === 0 && (startsAtSplit || startAction?.kind === 'drop'))
 				removeInPlace({ indices: spurIndices(BOTTOM.length), target: path });

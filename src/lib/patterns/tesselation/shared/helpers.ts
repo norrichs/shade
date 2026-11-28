@@ -1,3 +1,4 @@
+import { deepClone } from '#lib/deep-clone.js';
 import type { TransformConfig } from '#lib/projection-geometry/types.js';
 import type {
 	BandCutPattern,
@@ -103,7 +104,7 @@ export const getTransformedPartnerCutPattern = (
 		end === 'start' ? band.meta.startPartnerTransform : band.meta.endPartnerTransform;
 	const partnerFacetIndex = partnerEnd === 'start' ? 0 : partnerBand.facets.length - 1;
 	const partnerFacet: CutPattern = partnerBand.facets[partnerFacetIndex];
-	const partnerPath = structuredClone(partnerFacet.path);
+	const partnerPath = deepClone(partnerFacet.path);
 	const transformedPartnerPath = transform ? newTransformPS(partnerPath, transform) : partnerPath;
 
 	return { facet: { path: transformedPartnerPath, label: `${partnerFacetIndex}` }, partnerEnd };

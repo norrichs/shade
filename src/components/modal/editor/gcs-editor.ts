@@ -1,3 +1,4 @@
+import { deepClone } from '#lib/deep-clone.js';
 /** Pure list operations for the multi-GCS editor. Each returns a new array. */
 import type { GcsBlend, ShapeConfig } from '#lib/types.js';
 
@@ -7,7 +8,7 @@ export const addGcs = (list: ShapeConfig[], index: number): ShapeConfig[] => {
 	if (!source) return list;
 	const maxId = list.reduce((max, s) => Math.max(max, s.id ?? 0), 0);
 	const copy: ShapeConfig = {
-		...structuredClone(source),
+		...deepClone(source),
 		isPrimary: false,
 		level: undefined,
 		id: maxId + 1
@@ -45,8 +46,8 @@ export const setGcsLevel = (
 
 /** Set how `list[index]` blends toward the next GCS. */
 export const setGcsBlend = (list: ShapeConfig[], index: number, blend: GcsBlend): ShapeConfig[] =>
-	list.map((s, i) => (i === index ? { ...s, blend: structuredClone(blend) } : s));
+	list.map((s, i) => (i === index ? { ...s, blend: deepClone(blend) } : s));
 
 /** Give every transition the same blend (each GCS gets its own copy). */
 export const setAllGcsBlends = (list: ShapeConfig[], blend: GcsBlend): ShapeConfig[] =>
-	list.map((s) => ({ ...s, blend: structuredClone(blend) }));
+	list.map((s) => ({ ...s, blend: deepClone(blend) }));

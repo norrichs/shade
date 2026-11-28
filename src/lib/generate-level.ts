@@ -1,3 +1,4 @@
+import { deepClone } from '#lib/deep-clone.js';
 import { Vector3, CurvePath, Vector2 } from 'three';
 import { generateDepthCurve, generateSilhouette } from './generate-shape';
 import type {
@@ -648,9 +649,7 @@ const countLevels = (levelConfig: LevelConfig, silhouetteConfig: SilhouetteConfi
 const getLevelOffsets = (levelConfig: LevelConfig, levelCount: number) => {
 	const levelOffsets: LevelOffset[] = new Array(levelCount);
 	for (let l = 0; l < levelOffsets.length; l++) {
-		levelOffsets[l] = structuredClone(
-			levelConfig.levelOffsets[l % levelConfig.levelOffsets.length]
-		);
+		levelOffsets[l] = deepClone(levelConfig.levelOffsets[l % levelConfig.levelOffsets.length]);
 		const { x, y, rotX, rotY, rotZ, scaleX, scaleY } = levelOffsets[l];
 		levelOffsets[l].x = x * l;
 		levelOffsets[l].y = y * l;

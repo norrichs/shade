@@ -1,3 +1,4 @@
+import { deepClone } from '#lib/deep-clone.js';
 import type { BandCutPattern, PathSegment, TiledPatternConfig } from '#lib/types.js';
 import { removeInPlace } from './tesselation/shared/helpers';
 import { transformPatternByQuad } from './quadrilateral';
@@ -205,7 +206,7 @@ export const adjustHexparquet2bAfterTiling = (
 		const right = interBand ? findRightPartner(bands, band) : undefined;
 
 		const facets = band.facets.map((facet, f) => {
-			const path = structuredClone(facet.path);
+			const path = deepClone(facet.path);
 			removeInPlace({
 				indices: getHexparquet2bDropIndices(f, columns, {
 					interBand,

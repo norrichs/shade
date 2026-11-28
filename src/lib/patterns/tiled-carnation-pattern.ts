@@ -1,3 +1,4 @@
+import { deepClone } from '#lib/deep-clone.js';
 import type { PathSegment, CutPattern, MovePathSegment } from '#lib/types.js';
 import { transformPatternByQuad } from './quadrilateral';
 import { translatePS, getAngle, rotatePoint } from './utils';
@@ -84,7 +85,7 @@ export const adjustCarnation = <B extends SideNeighbourCandidate<CutPattern>>(
 				const previousFacet = previousFacets[facetIndex];
 				// No counterpart facet (a piece beside a shorter uncut band): no addenda.
 				if (!previousFacet) return { ...facet, addenda: [] };
-				const addendaFacet0 = structuredClone(previousFacet);
+				const addendaFacet0 = deepClone(previousFacet);
 
 				if (facet.quad && addendaFacet0.quad) {
 					const offset = {

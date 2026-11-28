@@ -1,3 +1,4 @@
+import { deepClone } from '#lib/deep-clone.js';
 import type { BandCutPattern, PathSegment, Quadrilateral } from '#lib/types.js';
 import type {
 	GlobuleAddress_Band,
@@ -83,18 +84,18 @@ export const resolvePair = (
 
 	const transform = mainBand.meta[transformKey];
 	const ghostPath = transform
-		? newTransformPS(structuredClone(ghostFacet.path), transform)
-		: structuredClone(ghostFacet.path);
+		? newTransformPS(deepClone(ghostFacet.path), transform)
+		: deepClone(ghostFacet.path);
 	const ghostQuad = transform ? transformQuad(ghostFacet.quad, transform) : ghostFacet.quad;
 
 	const mainOriginalPath = mainFacet.meta?.originalPath
-		? structuredClone(mainFacet.meta.originalPath)
+		? deepClone(mainFacet.meta.originalPath)
 		: undefined;
 	const ghostOriginalRaw = ghostFacet.meta?.originalPath;
 	const ghostOriginalPath = ghostOriginalRaw
 		? transform
-			? newTransformPS(structuredClone(ghostOriginalRaw), transform)
-			: structuredClone(ghostOriginalRaw)
+			? newTransformPS(deepClone(ghostOriginalRaw), transform)
+			: deepClone(ghostOriginalRaw)
 		: undefined;
 
 	return {
@@ -102,7 +103,7 @@ export const resolvePair = (
 		ghostAddress: { ...partnerBand.address, facet: ghostFacetIndex },
 		mainQuad: mainFacet.quad,
 		ghostQuad,
-		mainPath: structuredClone(mainFacet.path),
+		mainPath: deepClone(mainFacet.path),
 		ghostPath,
 		mainOriginalPath,
 		ghostOriginalPath

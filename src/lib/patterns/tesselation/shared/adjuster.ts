@@ -1,3 +1,4 @@
+import { deepClone } from '#lib/deep-clone.js';
 import type {
 	BandCutPattern,
 	CutPattern,
@@ -179,7 +180,7 @@ export const adjustTesselation = (
 	} = tiledPatternConfig;
 	const expanded = expandTesselationAdjustments(spec, rows, columns);
 
-	const newBands = structuredClone(bands);
+	const newBands = deepClone(bands);
 	for (let b = 0; b < bands.length; b++) {
 		const band = bands[b];
 
@@ -203,7 +204,7 @@ export const adjustTesselation = (
 		for (let f = 0; f < band.facets.length; f++) {
 			if (DEBUG_METADATA) {
 				newBands[b].facets[f].meta = {
-					originalPath: structuredClone(band.facets[f].path),
+					originalPath: deepClone(band.facets[f].path),
 					prevBandPath: prevBandPaths[f]
 				};
 			}
