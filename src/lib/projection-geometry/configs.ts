@@ -3,6 +3,7 @@ import cube from './models/cube';
 import doublyTruncatedIcosohedron from './models/doubly-truncated-icosohedron';
 import icosohedron from './models/icosohedron';
 import p60Dodecahedron from './models/p60dodecahedron';
+import pentagon from './models/pentagon';
 import tetrahedron from './models/tetrahedron';
 
 import { getDefaultSurfaceConfig } from './surface-definitions';
@@ -42,6 +43,11 @@ const projectorConfigs: {
 		name: 'defaultTruncatedDodecahedronConfig',
 		id: generateTempId('cfg'),
 		polyhedron: doublyTruncatedIcosohedron
+	},
+	pentagon: {
+		name: 'defaultProjectorConfig',
+		id: generateTempId('cfg'),
+		polyhedron: pentagon
 	}
 };
 
