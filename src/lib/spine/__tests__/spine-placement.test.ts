@@ -103,6 +103,7 @@ describe('computeSpinePlacement', () => {
 		const f = 0.6;
 		const placement = computeSpinePlacement({
 			spine: config,
+			referenceV: 1,
 			reachAt: constReach(reach),
 			divisions: 20,
 			minInsideGap: f
@@ -135,6 +136,7 @@ describe('computeSpinePlacement', () => {
 		const f = 0.6;
 		const { levels } = computeSpinePlacement({
 			spine: config,
+			referenceV: 1,
 			reachAt: constReach(reach),
 			divisions: 20,
 			minInsideGap: f
@@ -156,6 +158,7 @@ describe('computeSpinePlacement', () => {
 	it('outside opens on the bend', () => {
 		const placement = computeSpinePlacement({
 			spine: bendSpine(),
+			referenceV: 1,
 			reachAt: constReach(50),
 			divisions: 20,
 			minInsideGap: 0.6
@@ -168,7 +171,12 @@ describe('computeSpinePlacement', () => {
 		const a = bendSpine();
 		const b = bendSpine();
 		b.curves[1].points[1] = { ...b.curves[1].points[1], y: b.curves[1].points[1].y + 1e-4 };
-		const input = { reachAt: constReach(50), divisions: 20, minInsideGap: 0.6 };
+		const input = {
+			reachAt: constReach(50),
+			divisions: 20,
+			minInsideGap: 0.6,
+			referenceV: 1 as const
+		};
 		const pa = computeSpinePlacement({ ...input, spine: a });
 		const pb = computeSpinePlacement({ ...input, spine: b });
 		const ds = pa.levels.map((l, i) => Math.abs(l.s - pb.levels[i].s));
@@ -181,6 +189,7 @@ describe('computeSpinePlacement', () => {
 		const R = 30;
 		const placement = computeSpinePlacement({
 			spine: arcSpine(R),
+			referenceV: 1,
 			reachAt: constReach(50),
 			divisions: 20
 		});
@@ -231,6 +240,7 @@ describe('computeSpinePlacement', () => {
 		for (const divisions of [1, 200]) {
 			const placement = computeSpinePlacement({
 				spine: bendSpine(),
+				referenceV: 1,
 				reachAt: constReach(50),
 				divisions,
 				minInsideGap: 0.6
@@ -245,6 +255,7 @@ describe('computeSpinePlacement', () => {
 		const R = 50;
 		const tightPlus = computeSpinePlacement({
 			spine: arcSpine(R),
+			referenceV: 1,
 			reachAt: () => ({ plus: 45, minus: 5 }),
 			divisions: 10
 		});
@@ -255,11 +266,95 @@ describe('computeSpinePlacement', () => {
 
 		const tightMinus = computeSpinePlacement({
 			spine: arcSpine(R),
+			referenceV: 1,
 			reachAt: () => ({ plus: 5, minus: 45 }),
 			divisions: 10
 		});
 		expect(tightMinus.valid).toBe(true);
 		const end = tightMinus.levels[tightMinus.levels.length - 1];
 		expect(end.phi).toBeCloseTo(-Math.PI / 2, 2);
+	});
+
+	it('dragging the start tangent past horizontal never makes levels jump', () => {
+		const dragged = (handleV: number) =>
+			spine([bezier([0, 0], [10, handleV], [40, -30], [40, -70]), line([40, -70], [40, -130])]);
+		const place = (handleV: number) =>
+			computeSpinePlacement({
+				spine: dragged(handleV),
+				reachAt: () => ({ plus: 20, minus: 5 }),
+				divisions: 20
+			});
+		let previous = place(1);
+		for (let step = 1; step <= 100; step++) {
+			const next = place(1 - step * 0.02);
+			const ds = next.levels.map((l, i) => Math.abs(l.s - previous.levels[i].s));
+			const dphi = next.levels.map((l, i) => Math.abs(l.phi - previous.levels[i].phi));
+			expect(Math.max(...ds)).toBeLessThan(1e-2);
+			expect(Math.max(...dphi)).toBeLessThan(1e-2);
+			previous = next;
+		}
+	});
+
+	describe('corners between curves', () => {
+		const deg = Math.PI / 180;
+		/** Straight down 65, then 65 more turned by `angle`. */
+		const corner = (angle: number) =>
+			spine([
+				line([0, 0], [0, -65]),
+				line([0, -65], [65 * Math.sin(angle), -65 - 65 * Math.cos(angle)])
+			]);
+		const place = (config: SpineCurveConfig, r = 5) =>
+			computeSpinePlacement({ spine: config, reachAt: constReach(r), divisions: 10 });
+
+		it('a 10° corner is invalid, with a violation at the join', () => {
+			const placement = place(corner(10 * deg));
+			expect(placement.length).toBeCloseTo(130, 3);
+			expect(placement.valid).toBe(false);
+			expect(placement.violations.some(([a, b]) => a <= 65 + 1e-6 && 65 - 1e-6 <= b)).toBe(true);
+		});
+
+		it('a smooth join has no join violation', () => {
+			const placement = computeSpinePlacement({
+				spine: bendSpine(),
+				referenceV: 1,
+				reachAt: constReach(50),
+				divisions: 20
+			});
+			expect(placement.valid).toBe(true);
+			expect(placement.violations).toEqual([]);
+		});
+
+		it('a smaller corner gives a higher minQ', () => {
+			const small = place(corner(5 * deg));
+			const large = place(corner(10 * deg));
+			expect(Number.isFinite(small.minQ)).toBe(true);
+			expect(small.minQ).toBeGreaterThan(large.minQ);
+		});
+
+		it('corners do not change placement', () => {
+			const placement = place(corner(10 * deg));
+			const gaps = placement.levels.slice(1).map((l, i) => l.s - placement.levels[i].s);
+			expect(Math.min(...gaps)).toBeGreaterThan(0);
+			expect(placement.levels.every((l) => Number.isFinite(l.s) && Number.isFinite(l.phi))).toBe(
+				true
+			);
+		});
+	});
+
+	it('a zero-length middle curve falls back to neighbouring tangents', () => {
+		const placement = computeSpinePlacement({
+			spine: spine([line([0, 65], [0, 0]), line([0, 0], [0, 0]), line([0, 0], [0, -65])]),
+			reachAt: () => ({ plus: 20, minus: 5 }),
+			divisions: 10
+		});
+		expect(placement.length).toBeCloseTo(130, 6);
+		expect(placement.valid).toBe(true);
+		expect(placement.violations).toEqual([]);
+		placement.levels.forEach((level, i) => {
+			expect(Math.abs(level.s - i * 13)).toBeLessThan(1e-6);
+			expect(Math.abs(level.phi)).toBeLessThan(1e-6);
+			expect(level.tangent.length()).toBeCloseTo(1, 9);
+			expect(Number.isFinite(level.point.x) && Number.isFinite(level.point.y)).toBe(true);
+		});
 	});
 });

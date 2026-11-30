@@ -24,6 +24,10 @@ export type SpinePlacement = {
 };
 
 const DEGENERATE_LENGTH = 1e-6;
+/** Joins whose tangents differ by more than this (radians) are corners. */
+const JOIN_ANGLE_TOLERANCE = 1e-3;
+/** A corner is scored as a bend of this length, as a fraction of the spine length. */
+const JOIN_BEND_FRACTION = 1e-6;
 
 export const buildSpineCurve = (config: SpineCurveConfig): CurvePath<Vector2> => {
 	const path = new CurvePath<Vector2>();
@@ -44,10 +48,10 @@ export const buildSpineCurve = (config: SpineCurveConfig): CurvePath<Vector2> =>
 const isUsableTangent = (v: Vector2) =>
 	Number.isFinite(v.x) && Number.isFinite(v.y) && v.lengthSq() > 1e-24;
 
-/** Replace each unusable tangent with the nearest usable one (by index); all unusable → straight down. */
-const repairTangents = (tangents: Vector2[]): Vector2[] => {
+/** Replace each unusable tangent with the nearest usable one (by index); all unusable → the reference. */
+const repairTangents = (tangents: Vector2[], referenceV: 1 | -1): Vector2[] => {
 	const good = tangents.map(isUsableTangent);
-	if (!good.some(Boolean)) return tangents.map(() => new Vector2(0, -1));
+	if (!good.some(Boolean)) return tangents.map(() => new Vector2(0, referenceV));
 	return tangents.map((tangent, k) => {
 		if (good[k]) return tangent.clone().normalize();
 		for (let offset = 1; ; offset++) {
@@ -87,17 +91,80 @@ const findViolations = (s: number[], q: number[]): [number, number][] => {
 	return ranges;
 };
 
+/**
+ * Reach toward the inside of a bend turning with sign `turn`, for a ring with tangent T and rotation phi.
+ * The ring's local +d axis rotates rigidly with the tangent, so it stays perpendicular to T.
+ */
+const insideReach = (
+	T: Vector2,
+	phi: number,
+	turn: number,
+	reach: { plus: number; minus: number }
+) => {
+	const inside = turn > 0 ? new Vector2(-T.y, T.x) : new Vector2(T.y, -T.x);
+	const d = new Vector2(Math.cos(phi), Math.sin(phi));
+	return inside.dot(d) >= 0 ? reach.plus : reach.minus;
+};
+
+/**
+ * Raw q at each corner between consecutive (non-degenerate) curves. Sampled curvature smears a corner
+ * over two samples, which can read a shallow kink as valid; this scores it as a bend of length
+ * JOIN_BEND_FRACTION·L. Finite, and rises as the corner eases.
+ */
+const joinQs = (
+	path: CurvePath<Vector2>,
+	length: number,
+	thetaRef: number,
+	reachAt: ReachAt
+): { s: number; q: number }[] => {
+	const ends = path.getCurveLengths();
+	const curves = path.curves
+		.map((c, i) => ({ c, end: ends[i] }))
+		.filter(({ c }) => c.getLength() > 1e-9);
+	const result: { s: number; q: number }[] = [];
+	for (let i = 0; i + 1 < curves.length; i++) {
+		const before = curves[i].c.getTangent(1);
+		const after = curves[i + 1].c.getTangent(0);
+		if (!isUsableTangent(before) || !isUsableTangent(after)) continue;
+		before.normalize();
+		after.normalize();
+		const turn = Math.atan2(before.x * after.y - before.y * after.x, before.dot(after));
+		if (Math.abs(turn) <= JOIN_ANGLE_TOLERANCE) continue;
+		const s = curves[i].end;
+		const phi = Math.atan2(before.y, before.x) - thetaRef;
+		const r = insideReach(before, phi, turn, reachAt(s / length));
+		if (r <= 0) continue;
+		result.push({ s, q: 1 - (r * Math.abs(turn)) / (JOIN_BEND_FRACTION * length) });
+	}
+	return result;
+};
+
+/** Add zero-width [s, s] ranges to sorted, merged ranges, keeping them sorted and merged. */
+const addPointViolations = (ranges: [number, number][], points: number[]): [number, number][] => {
+	const all = [...ranges, ...points.map((p): [number, number] => [p, p])].sort(
+		(a, b) => a[0] - b[0]
+	);
+	const merged: [number, number][] = [];
+	for (const [from, to] of all) {
+		const previous = merged[merged.length - 1];
+		if (previous && from <= previous[1]) previous[1] = Math.max(previous[1], to);
+		else merged.push([from, to]);
+	}
+	return merged;
+};
+
 const degeneratePlacement = (
 	spine: SpineCurveConfig,
 	length: number,
-	divisions: number
+	divisions: number,
+	referenceV: 1 | -1
 ): SpinePlacement => {
 	const start = spine.curves[0]?.points[0];
 	const levels: PlacedLevel[] = Array.from({ length: divisions + 1 }, (_, i) => ({
 		s: (i / divisions) * length,
 		t: i / divisions,
 		point: new Vector2(start?.x ?? 0, start?.y ?? 0),
-		tangent: new Vector2(0, -1),
+		tangent: new Vector2(0, referenceV),
 		phi: 0
 	}));
 	return { length, levels, minQ: 1, valid: true, violations: [] };
@@ -111,19 +178,22 @@ export const computeSpinePlacement = ({
 	spine,
 	reachAt,
 	divisions,
-	minInsideGap = DEFAULT_MIN_INSIDE_GAP
+	minInsideGap = DEFAULT_MIN_INSIDE_GAP,
+	referenceV = -1
 }: {
 	spine: SpineCurveConfig;
 	reachAt: ReachAt;
 	divisions: number;
 	minInsideGap?: number;
+	/** Unrotated ring direction along v: a spine heading (0, referenceV) has phi = 0. Default down. */
+	referenceV?: 1 | -1;
 }): SpinePlacement => {
 	const N = Math.max(1, Math.round(divisions));
 	const f = Math.max(minInsideGap, 1e-6);
 	const curve = buildSpineCurve(spine);
 	const rawLength = spine.curves.length > 0 ? curve.getLength() : 0;
 	const length = Number.isFinite(rawLength) ? rawLength : 0;
-	if (length < DEGENERATE_LENGTH) return degeneratePlacement(spine, length, N);
+	if (length < DEGENERATE_LENGTH) return degeneratePlacement(spine, length, N, referenceV);
 
 	// 1. Equal arc-length samples.
 	const M = SPINE_SAMPLES;
@@ -136,13 +206,15 @@ export const computeSpinePlacement = ({
 		points.push(curve.getPointAt(u));
 		rawTangents.push(curve.getTangentAt(u));
 	}
-	const tangents = repairTangents(rawTangents);
+	const tangents = repairTangents(rawTangents, referenceV);
 
-	// 2. Unwrapped turning angle and signed curvature.
+	// 2. Turning angle, unwrapped from the branch nearest the reference direction, and signed curvature.
+	const thetaRef = Math.atan2(referenceV, 0);
 	const theta: number[] = [];
 	for (let k = 0; k <= M; k++) {
 		const raw = Math.atan2(tangents[k].y, tangents[k].x);
-		theta.push(k === 0 ? raw : theta[k - 1] + wrapAngle(raw - theta[k - 1]));
+		const previous = k === 0 ? thetaRef : theta[k - 1];
+		theta.push(previous + wrapAngle(raw - previous));
 	}
 	const kappa = theta.map((_, k) => {
 		const a = Math.max(0, k - 1);
@@ -150,22 +222,14 @@ export const computeSpinePlacement = ({
 		return (theta[b] - theta[a]) / (s[b] - s[a]);
 	});
 
-	// 3. Ring rotation; phi = 0 for a spine that starts vertical (up or down).
-	const t0 = tangents[0];
-	const vertical = new Vector2(0, Math.sign(t0.y) || 1);
-	const phi0 = Math.atan2(vertical.x * t0.y - vertical.y * t0.x, vertical.dot(t0));
-	const phi = theta.map((th) => th - theta[0] + phi0);
+	// 3. Ring rotation relative to a fixed reference, so phi is continuous in the start tangent.
+	const phi = theta.map((th) => th - thetaRef);
 
 	// 4–5. Inside reach, raw q and density.
 	const q: number[] = [];
 	const density: number[] = [];
 	for (let k = 0; k <= M; k++) {
-		const T = tangents[k];
-		const inside = kappa[k] > 0 ? new Vector2(-T.y, T.x) : new Vector2(T.y, -T.x);
-		// The ring's local +d axis, rotated rigidly with the tangent (stays perpendicular to it).
-		const d = new Vector2(Math.cos(phi[k]), Math.sin(phi[k]));
-		const reach = reachAt(k / M);
-		const r = inside.dot(d) >= 0 ? reach.plus : reach.minus;
+		const r = insideReach(tangents[k], phi[k], kappa[k], reachAt(k / M));
 		const qk = 1 - r * Math.abs(kappa[k]);
 		q.push(qk);
 		density.push(Math.min(1, Math.max(qk, Q_CAP) / f));
@@ -195,18 +259,25 @@ export const computeSpinePlacement = ({
 		while (k < M - 1 && D[k + 1] < target) k++;
 		const alpha = Math.min(1, Math.max(0, (target - D[k]) / (D[k + 1] - D[k])));
 		const levelS = s[k] + (s[k + 1] - s[k]) * alpha;
+		const tangent = tangents[k].clone().lerp(tangents[k + 1], alpha);
 		levels.push({
 			s: levelS,
 			t: levelS / length,
 			point: points[k].clone().lerp(points[k + 1], alpha),
-			tangent: tangents[k]
-				.clone()
-				.lerp(tangents[k + 1], alpha)
-				.normalize(),
+			// Opposite tangents (a cusp) can cancel; fall back to the nearer sample's.
+			tangent: isUsableTangent(tangent)
+				? tangent.normalize()
+				: tangents[alpha < 0.5 ? k : k + 1].clone(),
 			phi: phi[k] + (phi[k + 1] - phi[k]) * alpha
 		});
 	}
 
-	const minQ = Math.min(...q);
-	return { length, levels, minQ, valid: minQ >= Q_CAP, violations: findViolations(s, q) };
+	// Corners between curves count toward validity only; the density above already ignores them.
+	const joins = joinQs(curve, length, thetaRef, reachAt);
+	const minQ = Math.min(...q, ...joins.map((j) => j.q));
+	const violations = addPointViolations(
+		findViolations(s, q),
+		joins.filter((j) => j.q < Q_CAP).map((j) => j.s)
+	);
+	return { length, levels, minQ, valid: minQ >= Q_CAP, violations };
 };
