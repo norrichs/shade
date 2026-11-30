@@ -9,11 +9,14 @@ import type {
 	Level,
 	LevelOffset,
 	CurveSampleMethod,
-	NarrowRegionConfig
+	NarrowRegionConfig,
+	SpineCurveConfig
 } from './types';
 import { DEFAULT_DEPTH_CURVE_BASELINE } from './types';
 import type { Section } from './projection-geometry/types';
 import type { PrototypeAt } from './gcs/gcs-blend';
+import { buildSpineCurve, computeSpinePlacement } from './spine/spine-placement';
+import { makeReachAt } from './spine/spine-reach';
 
 /**
  * The depth-curve x value that maps to depth 1 (the level's own cross-section,
@@ -33,6 +36,14 @@ export const generateLevelSet2 = (
 	depthCurveConfig: DepthCurveConfig,
 	prototypeAt: PrototypeAt
 ): Level[] => {
+	// End caps only exist on this path; it ignores the spine and samples like divideCurvePath.
+	if (levelConfig.silhouetteSampleMethod.method === 'spineCurve') {
+		const { divisions } = levelConfig.silhouetteSampleMethod;
+		levelConfig = {
+			...levelConfig,
+			silhouetteSampleMethod: { method: 'divideCurvePath', divisions }
+		};
+	}
 	const levelCount = countLevels(levelConfig, silhouetteConfig);
 	const depthCurve: CurvePath<Vector2> = generateDepthCurve(depthCurveConfig);
 	const depthBaseline = resolveDepthBaseline(depthCurveConfig);
@@ -70,8 +81,26 @@ export const generateSections = (
 	levelConfig: LevelConfig,
 	silhouetteConfig: SilhouetteConfig,
 	depthCurveConfig: DepthCurveConfig,
-	prototypeAt: PrototypeAt
+	prototypeAt: PrototypeAt,
+	spineCurveConfig?: SpineCurveConfig
 ): Section[] => {
+	if (levelConfig.silhouetteSampleMethod.method === 'spineCurve') {
+		if (spineCurveConfig) {
+			return generateSpineSections(
+				levelConfig,
+				silhouetteConfig,
+				depthCurveConfig,
+				prototypeAt,
+				spineCurveConfig
+			);
+		}
+		// A globule without a spine (no silhouette when it was migrated) samples like divideCurvePath.
+		const { divisions } = levelConfig.silhouetteSampleMethod;
+		levelConfig = {
+			...levelConfig,
+			silhouetteSampleMethod: { method: 'divideCurvePath', divisions }
+		};
+	}
 	const levelCount = countLevels(levelConfig, silhouetteConfig);
 	const depthCurve: CurvePath<Vector2> = generateDepthCurve(depthCurveConfig);
 	const depthBaseline = resolveDepthBaseline(depthCurveConfig);
@@ -103,13 +132,93 @@ export const generateSections = (
 		return applyOffsetToLevel(offset, rl, i);
 	});
 
-	const sections: Section[] = levels.map((level): Section => {
-		return {
-			points: [...level.vertices.map((v) => v.clone()), level.vertices[0].clone()]
-		};
-	});
+	return levels.map(toSection);
+};
 
-	return sections;
+const toSection = (level: Level): Section => ({
+	points: [...level.vertices.map((v) => v.clone()), level.vertices[0].clone()]
+});
+
+/** +1 when the silhouette runs up (last anchor above the first), else -1. */
+const silhouetteDirection = (silhouetteConfig: SilhouetteConfig): 1 | -1 => {
+	const { curves } = silhouetteConfig;
+	if (curves.length === 0) return -1;
+	const first = curves[0].points[0].y;
+	const last = curves[curves.length - 1].points[3].y;
+	return Math.sign(last - first) > 0 ? 1 : -1;
+};
+
+/**
+ * The spineCurve sample method: each level ring is built like divideCurvePath builds
+ * it, but centred on the origin, then turned so its plane is perpendicular to the
+ * spine and moved onto it. Where levels sit along the spine comes from
+ * computeSpinePlacement, so the generator and the editor overlay agree.
+ *
+ * The spine's (u, v) plane maps to 3D as u·d + v·ẑ with d = (cos angle, sin angle, 0).
+ */
+const generateSpineSections = (
+	levelConfig: LevelConfig,
+	silhouetteConfig: SilhouetteConfig,
+	depthCurveConfig: DepthCurveConfig,
+	prototypeAt: PrototypeAt,
+	spineCurveConfig: SpineCurveConfig
+): Section[] => {
+	const sampleMethod = levelConfig.silhouetteSampleMethod;
+	const minInsideGap = sampleMethod.method === 'spineCurve' ? sampleMethod.minInsideGap : undefined;
+	const { angle } = spineCurveConfig;
+	const placement = computeSpinePlacement({
+		spine: spineCurveConfig,
+		reachAt: makeReachAt({ silhouetteConfig, depthCurveConfig, prototypeAt, levelConfig, angle }),
+		divisions: sampleMethod.divisions,
+		minInsideGap,
+		referenceV: silhouetteDirection(silhouetteConfig)
+	});
+	const levelOffsets = getLevelOffsets(levelConfig, placement.levels.length);
+	const silhouette = generateSilhouette(silhouetteConfig);
+	const depthCurve = generateDepthCurve(depthCurveConfig);
+	const depthBaseline = resolveDepthBaseline(depthCurveConfig);
+	const spine = buildSpineCurve(spineCurveConfig);
+
+	const d = new Vector3(Math.cos(angle), Math.sin(angle), 0);
+	const e = new Vector3(-Math.sin(angle), Math.cos(angle), 0);
+	const zAxis = new Vector3(0, 0, 1);
+
+	return placement.levels.map(({ s, t, phi }, i): Section => {
+		const silhouetteValue = silhouette.getPointAt(t);
+		const offset: LevelOffset = {
+			x: 0,
+			y: 0,
+			z: 0,
+			rotX: 0,
+			rotY: 0,
+			rotZ: 0,
+			scaleX: silhouetteValue.x * 2,
+			scaleY: silhouetteValue.x * 2,
+			depth: depthCurve.getPointAt(t).x / depthBaseline
+		};
+		const ring = applyOffsetToLevel(levelOffsets[i], generateLevel(offset, prototypeAt(t), i), i);
+
+		// Exact point on the spine at s (the placement's own point is interpolated between samples).
+		const uv =
+			placement.length > 0 ? spine.getPointAt(s / placement.length) : placement.levels[i].point;
+		const centre = d.clone().multiplyScalar(uv.x).addScaledVector(zAxis, uv.y);
+		// Rotate in the spine plane by phi: d → cos·d + sin·ẑ, ẑ → −sin·d + cos·ẑ; e is unchanged.
+		const cos = Math.cos(phi);
+		const sin = Math.sin(phi);
+		const newD = d.clone().multiplyScalar(cos).addScaledVector(zAxis, sin);
+		const newZ = d.clone().multiplyScalar(-sin).addScaledVector(zAxis, cos);
+		const vertices = ring.vertices.map((v) => {
+			const along = v.dot(d);
+			const across = v.dot(e);
+			const up = v.z;
+			return centre
+				.clone()
+				.addScaledVector(newD, along)
+				.addScaledVector(e, across)
+				.addScaledVector(newZ, up);
+		});
+		return toSection({ center: centre, level: i, vertices });
+	});
 };
 
 const applyOffsetToLevel = (offset: LevelOffset, rawLevel: Level, levelNumber: number): Level => {

@@ -855,7 +855,8 @@ export const generateGlobuleTube = (
 		config.levelConfig,
 		config.silhouetteConfig,
 		config.depthCurveConfig,
-		prototypeAt
+		prototypeAt,
+		config.spineCurveConfig
 	);
 
 	const bands = generateProjectionBands(sections, 'axial-right', address);
