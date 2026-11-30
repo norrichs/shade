@@ -15,7 +15,7 @@ import type {
 import { DEFAULT_DEPTH_CURVE_BASELINE } from './types';
 import type { Section } from './projection-geometry/types';
 import type { PrototypeAt } from './gcs/gcs-blend';
-import { buildSpineCurve, computeSpinePlacement } from './spine/spine-placement';
+import { computeSpinePlacement } from './spine/spine-placement';
 import { makeReachAt } from './spine/spine-reach';
 
 /**
@@ -177,13 +177,12 @@ const generateSpineSections = (
 	const silhouette = generateSilhouette(silhouetteConfig);
 	const depthCurve = generateDepthCurve(depthCurveConfig);
 	const depthBaseline = resolveDepthBaseline(depthCurveConfig);
-	const spine = buildSpineCurve(spineCurveConfig);
 
 	const d = new Vector3(Math.cos(angle), Math.sin(angle), 0);
 	const e = new Vector3(-Math.sin(angle), Math.cos(angle), 0);
 	const zAxis = new Vector3(0, 0, 1);
 
-	return placement.levels.map(({ s, t, phi }, i): Section => {
+	return placement.levels.map(({ t, point, phi }, i): Section => {
 		const silhouetteValue = silhouette.getPointAt(t);
 		const offset: LevelOffset = {
 			x: 0,
@@ -198,10 +197,7 @@ const generateSpineSections = (
 		};
 		const ring = applyOffsetToLevel(levelOffsets[i], generateLevel(offset, prototypeAt(t), i), i);
 
-		// Exact point on the spine at s (the placement's own point is interpolated between samples).
-		const uv =
-			placement.length > 0 ? spine.getPointAt(s / placement.length) : placement.levels[i].point;
-		const centre = d.clone().multiplyScalar(uv.x).addScaledVector(zAxis, uv.y);
+		const centre = d.clone().multiplyScalar(point.x).addScaledVector(zAxis, point.y);
 		// Rotate in the spine plane by phi: d → cos·d + sin·ẑ, ẑ → −sin·d + cos·ẑ; e is unchanged.
 		const cos = Math.cos(phi);
 		const sin = Math.sin(phi);

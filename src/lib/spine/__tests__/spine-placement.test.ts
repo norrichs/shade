@@ -97,6 +97,20 @@ describe('computeSpinePlacement', () => {
 		expect(placement.valid).toBe(true);
 	});
 
+	it('level points are exact curve points at s', () => {
+		const config = bendSpine();
+		const placement = computeSpinePlacement({
+			spine: config,
+			reachAt: constReach(20),
+			divisions: 13
+		});
+		const curve = buildSpineCurve(config);
+		placement.levels.forEach((level) => {
+			const exact = curve.getPointAt(level.s / placement.length);
+			expect(level.point.distanceTo(exact)).toBeLessThan(1e-9);
+		});
+	});
+
 	it('bend keeps the inside gap at f of the base spacing', () => {
 		const config = bendSpine();
 		const reach = 50;

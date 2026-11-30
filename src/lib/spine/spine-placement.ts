@@ -263,7 +263,8 @@ export const computeSpinePlacement = ({
 		levels.push({
 			s: levelS,
 			t: levelS / length,
-			point: points[k].clone().lerp(points[k + 1], alpha),
+			// Exact, not interpolated: the generator places rings here and the overlay draws them here.
+			point: curve.getPointAt(levelS / length),
 			// Opposite tangents (a cusp) can cancel; fall back to the nearer sample's.
 			tangent: isUsableTangent(tangent)
 				? tangent.normalize()
