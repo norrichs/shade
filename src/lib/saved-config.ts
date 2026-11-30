@@ -2,13 +2,16 @@ import { normalizeShapeConfigs } from '#lib/gcs/migrate-shape-configs.js';
 import type { SuperGlobuleConfig, GlobulePatternConfig } from '#lib/types.js';
 import type { ViewControls } from '#lib/stores/viewControlStore.js';
 import type { TiledPatternSpec } from '#lib/patterns/spec-types.js';
+import { normalizeSpineConfig } from '#lib/spine/migrate-spine-config.js';
 import { normalizeVoronoiConfig } from '#lib/voronoi/migrate-voronoi-config.js';
 import { migrateGlobulePatternConfig } from '#lib/validators.js';
 import { materializePolyhedronTransforms } from '#lib/projection-geometry/migrate-polyhedron-transform.js';
 
 /** Every migration a loaded or persisted SuperGlobuleConfig goes through. */
 export const normalizeSuperGlobuleConfig = (config: SuperGlobuleConfig): SuperGlobuleConfig =>
-	materializePolyhedronTransforms(normalizeShapeConfigs(normalizeVoronoiConfig(config)));
+	materializePolyhedronTransforms(
+		normalizeShapeConfigs(normalizeVoronoiConfig(normalizeSpineConfig(config)))
+	);
 
 /**
  * Versioned envelope persisted as a saved config's `configJson`.

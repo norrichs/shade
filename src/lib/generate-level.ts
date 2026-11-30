@@ -31,7 +31,6 @@ export const generateLevelSet2 = (
 	levelConfig: LevelConfig,
 	silhouetteConfig: SilhouetteConfig,
 	depthCurveConfig: DepthCurveConfig,
-	// spineCurveConfigs: SpineCurveConfig[],
 	prototypeAt: PrototypeAt
 ): Level[] => {
 	const levelCount = countLevels(levelConfig, silhouetteConfig);
@@ -49,15 +48,6 @@ export const generateLevelSet2 = (
 			sampleMethod: levelConfig.silhouetteSampleMethod,
 			divisionBasis: 0
 		});
-		// } else if (levelConfig.silhouetteSampleMethod.method === 'spineCurve') {
-		// 	const spineCurves: CurvePath<Vector2>[] = spineCurveConfigs.map((cfg) => generateSpineCurve(cfg));
-		// 	rawLevels = generateRawLevelsSpineCurve({
-		// 		silhouette,
-		// 		depthCurve,
-		// 		spineCurves,
-		// 		levelPrototypes,
-		// 		sampleMethod: levelConfig.silhouetteSampleMethod
-		// 	});
 	} else {
 		rawLevels = generateRawLevels({
 			silhouette,
@@ -80,7 +70,6 @@ export const generateSections = (
 	levelConfig: LevelConfig,
 	silhouetteConfig: SilhouetteConfig,
 	depthCurveConfig: DepthCurveConfig,
-	// spineCurveConfigs: SpineCurveConfig[],
 	prototypeAt: PrototypeAt
 ): Section[] => {
 	const levelCount = countLevels(levelConfig, silhouetteConfig);
@@ -98,15 +87,6 @@ export const generateSections = (
 			sampleMethod: levelConfig.silhouetteSampleMethod,
 			divisionBasis: 0
 		});
-		// } else if (levelConfig.silhouetteSampleMethod.method === 'spineCurve') {
-		// 	const spineCurves: CurvePath<Vector2>[] = spineCurveConfigs.map((cfg) => generateSpineCurve(cfg));
-		// 	rawLevels = generateRawLevelsSpineCurve({
-		// 		silhouette,
-		// 		depthCurve,
-		// 		spineCurves,
-		// 		levelPrototypes,
-		// 		sampleMethod: levelConfig.silhouetteSampleMethod
-		// 	});
 	} else {
 		rawLevels = generateRawLevels({
 			silhouette,

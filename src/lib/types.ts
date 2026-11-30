@@ -1105,7 +1105,10 @@ export type CurveSampleMethod =
 	| { method: 'divideCurve'; divisions: number }
 	| { method: 'divideSide'; divisions: number }
 	| { method: 'preserveAspectRatio'; divisions: number; narrowRegion?: NarrowRegionConfig }
-	| { method: 'spineCurve'; divisions: number };
+	| { method: 'spineCurve'; divisions: number; minInsideGap?: number };
+
+/** Default `minInsideGap` for the spineCurve sample method. */
+export const DEFAULT_MIN_INSIDE_GAP = 0.6;
 
 /**
  * Caps how many levels preserveAspectRatio spends where the silhouette is narrow.
@@ -1347,7 +1350,7 @@ export type GlobuleConfig = {
 		| LevelConfig
 		| SilhouetteConfig
 		| DepthCurveConfig
-		| SpineCurveConfig[]
+		| SpineCurveConfig
 		| BandConfig
 		| StrutConfig
 		| RenderConfig
@@ -1370,7 +1373,7 @@ export type GlobuleConfig = {
 	levelConfig: LevelConfig;
 	silhouetteConfig: SilhouetteConfig;
 	depthCurveConfig: DepthCurveConfig;
-	spineCurveConfigs: SpineCurveConfig[];
+	spineCurveConfig: SpineCurveConfig;
 	bandConfig: BandConfig;
 	strutConfig: StrutConfig;
 	renderConfig: RenderConfig;

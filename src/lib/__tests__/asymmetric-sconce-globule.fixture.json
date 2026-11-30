@@ -226,40 +226,38 @@
 			}
 		]
 	},
-	"spineCurveConfigs": [
-		{
-			"type": "SpineCurveConfig",
-			"id": "cfg_ca59152f-acbf-46b4-a88c-68390fd16562",
-			"angle": 0,
-			"curves": [
-				{
-					"type": "BezierConfig",
-					"points": [
-						{
-							"type": "PointConfig2",
-							"x": 0,
-							"y": -100
-						},
-						{
-							"type": "PointConfig2",
-							"x": 0,
-							"y": -75
-						},
-						{
-							"type": "PointConfig2",
-							"x": 0,
-							"y": 75
-						},
-						{
-							"type": "PointConfig2",
-							"x": 0,
-							"y": 100
-						}
-					]
-				}
-			]
-		}
-	],
+	"spineCurveConfig": {
+		"type": "SpineCurveConfig",
+		"id": "cfg_ca59152f-acbf-46b4-a88c-68390fd16562",
+		"angle": 0,
+		"curves": [
+			{
+				"type": "BezierConfig",
+				"points": [
+					{
+						"type": "PointConfig2",
+						"x": 0,
+						"y": -100
+					},
+					{
+						"type": "PointConfig2",
+						"x": 0,
+						"y": -75
+					},
+					{
+						"type": "PointConfig2",
+						"x": 0,
+						"y": 75
+					},
+					{
+						"type": "PointConfig2",
+						"x": 0,
+						"y": 100
+					}
+				]
+			}
+		]
+	},
 	"bandConfig": {
 		"type": "BandConfig",
 		"bandStyle": "helical-right",

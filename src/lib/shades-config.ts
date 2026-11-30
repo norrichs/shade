@@ -74,22 +74,29 @@ const defaultDepthCurveConfig = (): DepthCurveConfig => ({
 	]
 });
 
-const defaultSpineCurveConfig = (): SpineCurveConfig => ({
-	type: 'SpineCurveConfig',
-	id: generateTempId('cfg'),
-	angle: 0,
-	curves: [
-		{
-			type: 'BezierConfig',
-			points: [
-				{ type: 'PointConfig2', x: 0, y: -100 },
-				{ type: 'PointConfig2', x: 0, y: -75 },
-				{ type: 'PointConfig2', x: 0, y: 75 },
-				{ type: 'PointConfig2', x: 0, y: 100 }
-			]
-		}
-	]
-});
+/** A straight spine (u = 0) running the silhouette's height, handles at 1/3 and 2/3. */
+export const straightSpineFor = (silhouette: SilhouetteConfig): SpineCurveConfig => {
+	const first = silhouette.curves[0].points[0].y;
+	const lastCurve = silhouette.curves[silhouette.curves.length - 1];
+	const last = lastCurve.points[3].y;
+	const at = (t: number) => first + (last - first) * t;
+	return {
+		type: 'SpineCurveConfig',
+		id: generateTempId('cfg'),
+		angle: 0,
+		curves: [
+			{
+				type: 'BezierConfig',
+				points: [
+					{ type: 'PointConfig2', x: 0, y: first },
+					{ type: 'PointConfig2', x: 0, y: at(1 / 3) },
+					{ type: 'PointConfig2', x: 0, y: at(2 / 3) },
+					{ type: 'PointConfig2', x: 0, y: last }
+				]
+			}
+		]
+	};
+};
 
 export const generateDefaultAsymmetricShapeConfig = (
 	sampleMethod: CurveSampleMethod
@@ -710,7 +717,7 @@ export const generateDefaultGlobuleConfig = (): GlobuleConfig => {
 		levelConfig: defaultLevelConfig(),
 		silhouetteConfig: defaultSilhouetteConfig(),
 		depthCurveConfig: defaultDepthCurveConfig(),
-		spineCurveConfigs: [defaultSpineCurveConfig()],
+		spineCurveConfig: straightSpineFor(defaultSilhouetteConfig()),
 		bandConfig: defaultBandConfig(),
 		strutConfig: defaultStrutConfig(),
 		renderConfig: defaultRenderConfig(),
