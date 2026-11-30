@@ -21,7 +21,7 @@ import type { PrototypeAt } from './gcs/gcs-blend';
  * the field or carries a zero, which would otherwise divide by zero and NaN every
  * vertex radius.
  */
-const resolveDepthBaseline = (config: DepthCurveConfig): number =>
+export const resolveDepthBaseline = (config: DepthCurveConfig): number =>
 	config.depthCurveBaseline || DEFAULT_DEPTH_CURVE_BASELINE;
 
 /**
@@ -653,7 +653,7 @@ const getDepthedLevelPrototype = (lp: LevelPrototype, depth: number): LevelProto
 	return { ...lp, vertices: depthedVertices };
 };
 
-const generateLevel = (
+export const generateLevel = (
 	offset: LevelOffset,
 	prototype: LevelPrototype,
 	levelNumber: number
