@@ -112,8 +112,8 @@ The algorithm is fixed here; the signatures and tests don't determine it.
 
 1. Sample `SPINE_SAMPLES + 1` points at equal arc length with `getPointAt` and `getTangentAt`. Replace a non-finite tangent with the nearest finite one.
 2. Turning angle: `θ_k = atan2(T.v, T.u)`, unwrapped. Signed curvature: `κ_k = (θ_{k+1} − θ_{k−1}) / (s_{k+1} − s_{k−1})`, using one-sided differences at the ends.
-3. Ring rotation: `phi_k = (θ_k − θ_0) + phi0`. `phi0` is the signed angle from the vertical `(0, sign(T_0.v) || 1)` to `T_0`. So a spine that starts vertical, up or down, has `phi = 0` at its start. That keeps a straight spine identical to unbent rings.
-4. Inside side: the vector toward the centre of curvature is `κ > 0 ? (−T.v, T.u) : (T.v, −T.u)`. The ring's rotated local d axis is `(cos phi, −sin phi)` in (u, v). If their dot product is ≥ 0, `r = reachAt(t).plus`, else `r = reachAt(t).minus`.
+3. Ring rotation: `phi_k = θ_k − θ_ref`, with `θ_ref = atan2(referenceV, 0)` from the input `referenceV?: 1 | -1` (default −1), on the unwrapped branch nearest θ_0. A spine heading along `referenceV` has `phi = 0`, and phi never jumps while the spine is dragged (ruling R6). Joins between curves whose tangents differ by more than 1e-3 rad get raw `q = 1 − r·Δangle/(1e-6·L)` and a `[s, s]` violation (ruling R7).
+4. Inside side: the vector toward the centre of curvature is `κ > 0 ? (−T.v, T.u) : (T.v, −T.u)`. The ring's rotated local d axis is `(cos phi, sin phi)` in (u, v). If their dot product is ≥ 0, `r = reachAt(t).plus`, else `r = reachAt(t).minus`.
 5. `q_k = 1 − r·|κ_k|`, and `d_k = min(1, max(q_k, Q_CAP) / f)`.
 6. Accumulate `D` by trapezoids. Level `i` sits at `D⁻¹(i·C/N)`, inverted by linear interpolation. Interpolate point, tangent and phi linearly between samples, then renormalize the tangent.
 7. Degenerate spine (`length < 1e-6`): `t_i = i/N`, all points at the start, `phi = 0`, `valid: true`.
@@ -173,10 +173,12 @@ To build the ring at `t`, use the same offset that `generateRawLevels` builds fo
   - `generateLevel`, `applyOffsetToLevel`, `getLevelOffsets` (existing, in the same file)
 - Produces: `generateSections(levelConfig, silhouetteConfig, depthCurveConfig, prototypeAt, spineCurveConfig?: SpineCurveConfig): Section[]`. The new optional 5th parameter is used only when the method is `spineCurve`.
 
+Call `computeSpinePlacement` with `referenceV` = the silhouette's direction (`sign(lastAnchor.y − firstAnchor.y)`, `-1` when equal), so a straight spine along the silhouette gives `phi = 0`. A globule without `spineCurveConfig` falls back to `divideCurvePath`.
+
 Spine branch, for each placed level `i` (with `t = levels[i].t`):
 1. Build the raw ring at the origin with the same offset as `divideCurvePath` at `t`, but `z = 0`.
 2. Apply `applyOffsetToLevel(levelOffsets[i], ring, i)` in the local frame.
-3. Rotate about the bend axis `e = (−sin angle, cos angle, 0)` by `phi`.
+3. Rotate in the spine plane by `phi` so local `d → cos phi·d + sin phi·ẑ` and local `ẑ → −sin phi·d + cos phi·ẑ` (with `d = (cos angle, sin angle, 0)`); the bend axis `e = (−sin angle, cos angle, 0)` is unchanged. This matches the placement's d axis `(cos phi, sin phi)` in (u, v).
 4. Translate to the spine point mapped to 3D (Global Constraints).
 
 The spine branch returns final levels itself; skip the shared offset map for it.
@@ -258,7 +260,7 @@ In `PathEditor`:
   - `straightSpineFor`, `DEFAULT_MIN_INSIDE_GAP` (Task 1)
   - `buildPrototypeAt` (`generate-shape.ts`)
 - Produces:
-  - `spineLevelLines(placement: SpinePlacement, reachAt: ReachAt): { a: {x:number;y:number}; b: {x:number;y:number} }[]`. Each level becomes a segment across the spine in (u, v), from `point − minus·dRot` to `point + plus·dRot`, with `dRot = (cos phi, −sin phi)`.
+  - `spineLevelLines(placement: SpinePlacement, reachAt: ReachAt): { a: {x:number;y:number}; b: {x:number;y:number} }[]`. Each level becomes a segment across the spine in (u, v), from `point − minus·dRot` to `point + plus·dRot`, with `dRot = (cos phi, sin phi)`.
   - `spineGuard(input: Omit<Parameters<typeof computeSpinePlacement>[0], 'spine'> & { angle: number }): CurveGuard`. It returns `score = minQ` and `ok = minQ ≥ Q_CAP`, computing the placement on a spine built from `curveDef` and `angle`.
 
 UI requirements:
@@ -271,6 +273,7 @@ UI requirements:
   - "Spine angle" in degrees → `angle`, converted with the existing `RADIANS_PER_DEGREE`.
   - A "Straighten" button → `straightSpineFor(silhouetteConfig)`.
 - Writes go through `updateGlobule`.
+- Pass `referenceV` exactly as the generator does (silhouette direction), so the overlay and the model agree.
 - Memoize `reachAt` and `buildPrototypeAt` in `$derived` on the stored config (not per pointer move). Only the placement runs per move.
 
 - [ ] **Step 1: Write the failing tests** for `spine-overlay.ts`:
