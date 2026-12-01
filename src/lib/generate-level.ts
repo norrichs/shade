@@ -16,7 +16,7 @@ import { DEFAULT_DEPTH_CURVE_BASELINE } from './types';
 import type { Section } from './projection-geometry/types';
 import type { PrototypeAt } from './gcs/gcs-blend';
 import { computeSpinePlacement } from './spine/spine-placement';
-import { makeReachAt } from './spine/spine-reach';
+import { spinePlacementInput } from './spine/spine-input';
 
 /**
  * The depth-curve x value that maps to depth 1 (the level's own cross-section,
@@ -163,16 +163,13 @@ const generateSpineSections = (
 	prototypeAt: PrototypeAt,
 	spineCurveConfig: SpineCurveConfig
 ): Section[] => {
-	const sampleMethod = levelConfig.silhouetteSampleMethod;
-	const minInsideGap = sampleMethod.method === 'spineCurve' ? sampleMethod.minInsideGap : undefined;
 	const { angle } = spineCurveConfig;
-	const placement = computeSpinePlacement({
-		spine: spineCurveConfig,
-		reachAt: makeReachAt({ silhouetteConfig, depthCurveConfig, prototypeAt, levelConfig, angle }),
-		divisions: sampleMethod.divisions,
-		minInsideGap,
-		referenceV: silhouetteDirection(silhouetteConfig)
-	});
+	const placement = computeSpinePlacement(
+		spinePlacementInput(
+			{ levelConfig, silhouetteConfig, depthCurveConfig, spineCurveConfig },
+			prototypeAt
+		)
+	);
 	const levelOffsets = getLevelOffsets(levelConfig, placement.levels.length);
 	const silhouette = generateSilhouette(silhouetteConfig);
 	const depthCurve = generateDepthCurve(depthCurveConfig);

@@ -1,11 +1,11 @@
 <script lang="ts">
 	import { get } from 'svelte/store';
 	import { superConfigStore } from '#lib/stores/index.js';
-	import { getCurvePoints, silhouetteDirection } from '#lib/generate-level.js';
+	import { getCurvePoints } from '#lib/generate-level.js';
 	import { buildPrototypeAt, validateGlobuleShapeConfigs } from '#lib/generate-shape.js';
 	import { straightSpineFor } from '#lib/shades-config.js';
 	import { buildSpineCurve, computeSpinePlacement } from '#lib/spine/spine-placement.js';
-	import { makeReachAt } from '#lib/spine/spine-reach.js';
+	import { spinePlacementInput } from '#lib/spine/spine-input.js';
 	import { gcsMarkers } from '#lib/gcs/gcs-markers.js';
 	import type {
 		BezierConfig,
@@ -201,27 +201,18 @@
 		if (!spineActive || !globuleConfig || !levelConfig || !silhouetteConfig || !spineConfig)
 			return undefined;
 		try {
-			return {
-				reachAt: makeReachAt({
-					silhouetteConfig,
-					depthCurveConfig: globuleConfig.depthCurveConfig,
-					prototypeAt: buildPrototypeAt(globuleConfig),
-					levelConfig,
-					angle: spineConfig.angle
-				}),
-				divisions: levelConfig.silhouetteSampleMethod.divisions,
-				minInsideGap,
-				// Same rule as the generator, so overlay and model agree.
-				referenceV: silhouetteDirection(silhouetteConfig)
-			};
+			// The generator's own builder, so overlay and model agree.
+			return spinePlacementInput(globuleConfig, buildPrototypeAt(globuleConfig));
 		} catch {
 			return undefined;
 		}
 	});
 
-	let spineCurveGuard = $derived(
-		spineInput && spineConfig ? spineGuard({ ...spineInput, angle: spineConfig.angle }) : undefined
-	);
+	let spineCurveGuard = $derived.by(() => {
+		if (!spineInput) return undefined;
+		const { spine, ...input } = spineInput;
+		return spineGuard({ ...input, angle: spine.angle });
+	});
 
 	const setSpineCurves = (curves: BezierConfig[]) =>
 		updateGlobule((globule) => ({
@@ -273,7 +264,7 @@
 	/** Level segments and too-tight stretches for the live spine, in display space. */
 	const spineDrawing = ({ modelCurveDef, toDisplay }: PathEditorOverlayContext) => {
 		if (!spineInput || !spineConfig) return { lines: [], violations: [] };
-		const spine = { ...spineConfig, curves: modelCurveDef };
+		const spine = { ...spineInput.spine, curves: modelCurveDef };
 		const placement = computeSpinePlacement({ ...spineInput, spine });
 		const ends = toDisplayPoints(
 			spineLevelLines(placement, spineInput.reachAt).flatMap(({ a, b }) => [a, b]),
