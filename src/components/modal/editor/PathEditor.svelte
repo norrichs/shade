@@ -5,6 +5,7 @@
 
 <script lang="ts">
 	import { untrack, type Snippet } from 'svelte';
+	import { deepClone } from '#lib/deep-clone.js';
 	import type { BezierConfig, PointConfig2 } from '#lib/types.js';
 	import Button from '../../design-system/Button.svelte';
 	import CurveDefPath from './CurveDefPath.svelte';
@@ -194,7 +195,7 @@
 			const before = curveDef;
 			const apply = (point: PointConfig2) => {
 				if (effectiveLimits.length === 0) {
-					const copy = structuredClone($state.snapshot(before)) as BezierConfig[];
+					const copy = deepClone(before);
 					copy[curveIndex].points[pointIndex] = point;
 					return copy;
 				}
