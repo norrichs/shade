@@ -120,10 +120,29 @@ const cloneCurveDef = (curveDef: BezierConfig[]): BezierConfig[] => {
 /** Higher is better; `ok` = acceptable outright. */
 export type CurveGuard = (curveDef: BezierConfig[]) => { score: number; ok: boolean };
 
+/** How far below `current`'s score a candidate may fall and still count as no worse. */
+const GUARD_SCORE_TOLERANCE = 1e-3;
+
+/**
+ * The single acceptance rule for a guarded edit: a candidate is accepted if
+ * `ok`, or if it scores no worse than `current` (within GUARD_SCORE_TOLERANCE,
+ * so tiny incidental score changes on an already-invalid curve don't block
+ * unrelated edits). `current` is scored lazily, at most once, and only when a
+ * candidate isn't `ok`.
+ */
+export const guardAccepts = (guard: CurveGuard, current: BezierConfig[]) => {
+	let baseline: number | undefined;
+	return (candidate: BezierConfig[]): boolean => {
+		const result = guard(candidate);
+		if (result.ok) return true;
+		baseline ??= guard(current).score;
+		return result.score >= baseline - GUARD_SCORE_TOLERANCE;
+	};
+};
+
 /**
  * Applies a drag but stops at the last acceptable position, sliding along the
- * boundary. A candidate is accepted if `ok`, or if it scores no worse than
- * `current` (an edit that doesn't make things worse is allowed).
+ * boundary. Acceptance is `guardAccepts`.
  */
 export const guardedMove = ({
 	apply,
@@ -140,11 +159,7 @@ export const guardedMove = ({
 	guard: CurveGuard;
 	iterations?: number;
 }): BezierConfig[] => {
-	const baseline = guard(current).score;
-	const accepts = (curveDef: BezierConfig[]) => {
-		const result = guard(curveDef);
-		return result.ok || result.score >= baseline;
-	};
+	const accepts = guardAccepts(guard, current);
 
 	const full = apply(newPoint);
 	if (accepts(full)) return full;

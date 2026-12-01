@@ -13,6 +13,7 @@
 		anchorDragsHandles,
 		applyLimits,
 		getCanvas,
+		guardAccepts,
 		guardedMove,
 		mirrorSmoothHandles,
 		removeCurve,
@@ -161,23 +162,19 @@
 		}
 	};
 
-	/** Without a guard everything is accepted; with one, `ok` or no worse than now. */
-	const guardAccepts = (candidate: BezierConfig[]) => {
-		if (!guard) return true;
-		const result = guard(candidate);
-		return result.ok || result.score >= guard(curveDef).score;
-	};
+	/** Without a guard everything is accepted; with one, the shared `guardAccepts` rule. */
+	const accepts = (candidate: BezierConfig[]) => !guard || guardAccepts(guard, curveDef)(candidate);
 
 	/** Takes display-space curves (from click-to-insert) back to model space. */
 	const handleUpdateDisplayCurveDef = (displayed: BezierConfig[]) => {
 		const next = reflectCurves(displayed);
-		if (!guardAccepts(next)) return;
+		if (!accepts(next)) return;
 		curveDef = next;
 		onChangeCurveDef(curveDef);
 	};
 
 	const handleUpdateCurveDef = (newCurveDef: BezierConfig[]) => {
-		if (!guardAccepts(newCurveDef)) return;
+		if (!accepts(newCurveDef)) return;
 		curveDef = newCurveDef;
 		onChangeCurveDef(curveDef);
 	};
