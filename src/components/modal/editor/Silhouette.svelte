@@ -28,6 +28,8 @@
 		appendTangentCurve,
 		spineGuard,
 		spineLevelLines,
+		followSpineMethod,
+		withSpineEdit,
 		withSpineSeeded
 	} from './spine-overlay';
 	import { fillPathToAxis, mirrorCurvesAcrossY } from './curve-preview';
@@ -187,14 +189,14 @@
 	];
 
 	let spineActive = $derived(levelConfig?.silhouetteSampleMethod.method === 'spineCurve');
-	let tabs = $derived(allTabs.filter((tab) => tab.id !== 'spine' || spineActive));
+	// Always offered: editing the spine switches sampling to Follow Spine (`withSpineEdit`).
+	const tabs = allTabs;
 
-	// The Spine tab disappears with the method; don't leave the editor on a hidden tab.
-	$effect(() => {
-		if ($silhouetteTab === 'spine' && !spineActive) silhouetteTab.set('silhouette');
-	});
-
-	let spineConfig = $derived(globuleConfig?.spineCurveConfig);
+	/** The stored spine, or the straight one it would be seeded with: shown, not written, until edited. */
+	let spineConfig = $derived(
+		globuleConfig?.spineCurveConfig ??
+			(silhouetteConfig?.curves?.length ? straightSpineFor(silhouetteConfig) : undefined)
+	);
 	let minInsideGap = $derived.by(() => {
 		const method = levelConfig?.silhouetteSampleMethod;
 		return method?.method === 'spineCurve'
@@ -207,11 +209,13 @@
 	 * `buildPrototypeAt` throws on an invalid shape config; then nothing is drawn.
 	 */
 	let spineInput = $derived.by(() => {
-		if (!spineActive || !globuleConfig || !levelConfig || !silhouetteConfig || !spineConfig)
-			return undefined;
+		if (!globuleConfig || !levelConfig || !silhouetteConfig || !spineConfig) return undefined;
 		try {
 			// The generator's own builder, so overlay and model agree.
-			return spinePlacementInput(globuleConfig, buildPrototypeAt(globuleConfig));
+			return spinePlacementInput(
+				{ ...globuleConfig, spineCurveConfig: spineConfig },
+				buildPrototypeAt(globuleConfig)
+			);
 		} catch {
 			return undefined;
 		}
@@ -223,30 +227,26 @@
 		return spineGuard({ ...input, angle: spine.angle });
 	});
 
+	// Every spine edit also switches sampling to Follow Spine (`withSpineEdit`).
 	const setSpineCurves = (curves: BezierConfig[]) =>
-		updateGlobule((globule) => ({
-			...globule,
-			spineCurveConfig: { ...globule.spineCurveConfig, curves }
-		}));
+		updateGlobule((globule) => withSpineEdit(globule, (spine) => ({ ...spine, curves })));
 
 	const setSpineAngle = (degrees: number) =>
-		updateGlobule((globule) => ({
-			...globule,
-			spineCurveConfig: { ...globule.spineCurveConfig, angle: degrees * RADIANS_PER_DEGREE }
-		}));
+		updateGlobule((globule) =>
+			withSpineEdit(globule, (spine) => ({ ...spine, angle: degrees * RADIANS_PER_DEGREE }))
+		);
 
 	const straightenSpine = () =>
-		updateGlobule((globule) => ({
-			...globule,
-			spineCurveConfig: straightSpineFor(globule.silhouetteConfig)
-		}));
+		updateGlobule((globule) =>
+			withSpineEdit(globule, () => straightSpineFor(globule.silhouetteConfig))
+		);
 
-	/** Stored as a fraction, edited as a percentage. */
+	/** Stored as a fraction, edited as a percentage. A spine setting, so it also follows the spine. */
 	const setMinInsideGap = (percent: number) =>
 		updateLevelConfig((level) => ({
 			...level,
 			silhouetteSampleMethod: {
-				...level.silhouetteSampleMethod,
+				...followSpineMethod(level.silhouetteSampleMethod),
 				minInsideGap: Math.min(1, Math.max(0.1, percent / 100))
 			} as CurveSampleMethod
 		}));
@@ -303,7 +303,7 @@
 	 * stored spine's placement t values. Derived, so it isn't recomputed per redraw.
 	 */
 	let spineSampleTs = $derived.by(() => {
-		if (!spineInput) return undefined;
+		if (!spineActive || !spineInput) return undefined;
 		try {
 			return computeSpinePlacement(spineInput).levels.map((level) => level.t);
 		} catch {

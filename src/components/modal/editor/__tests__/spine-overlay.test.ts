@@ -3,7 +3,13 @@ import { computeSpinePlacement, Q_CAP, type ReachAt } from '#lib/spine/spine-pla
 import { generateDefaultGlobuleConfig } from '#lib/shades-config.js';
 import { buildPrototypeAt } from '#lib/generate-shape.js';
 import { spinePlacementInput } from '#lib/spine/spine-input.js';
-import { appendTangentCurve, spineGuard, spineLevelLines, withSpineSeeded } from '../spine-overlay';
+import {
+	appendTangentCurve,
+	spineGuard,
+	spineLevelLines,
+	withSpineEdit,
+	withSpineSeeded
+} from '../spine-overlay';
 
 type P = [number, number];
 
@@ -144,5 +150,62 @@ describe('appendTangentCurve', () => {
 		const guard = spineGuard({ ...input, angle: spine.angle });
 		const appended = appendTangentCurve(spine.curves, 13);
 		expect(guard(appended).ok).toBe(true);
+	});
+});
+
+describe('withSpineEdit', () => {
+	const bend = (spine: { curves: BezierConfig[] }) => ({
+		...spine,
+		curves: spine.curves.map((c) => ({
+			...c,
+			points: c.points.map((p, i) =>
+				i === 1 ? { ...p, x: p.x + 10 } : p
+			) as BezierConfig['points']
+		}))
+	});
+
+	it('applies the edit and switches sampling to Follow Spine, keeping divisions', () => {
+		const g = generateDefaultGlobuleConfig();
+		const divisions = g.levelConfig.silhouetteSampleMethod.divisions;
+		expect(g.levelConfig.silhouetteSampleMethod.method).not.toBe('spineCurve');
+		const edited = withSpineEdit(g, (spine) => bend(spine) as typeof spine);
+		expect(edited.levelConfig.silhouetteSampleMethod).toEqual({ method: 'spineCurve', divisions });
+		expect(edited.spineCurveConfig.curves[0].points[1].x).toBe(
+			g.spineCurveConfig.curves[0].points[1].x + 10
+		);
+	});
+
+	it('seeds a missing spine before editing it', () => {
+		const g = { ...generateDefaultGlobuleConfig(), spineCurveConfig: undefined } as never;
+		const edited = withSpineEdit(g, (spine) => ({ ...spine, angle: 1 }));
+		expect(edited.spineCurveConfig.angle).toBe(1);
+		expect(edited.spineCurveConfig.curves).toHaveLength(1);
+		expect(edited.levelConfig.silhouetteSampleMethod.method).toBe('spineCurve');
+	});
+
+	it('keeps an existing Follow Spine method and its minInsideGap', () => {
+		const g = generateDefaultGlobuleConfig();
+		const following = {
+			...g,
+			levelConfig: {
+				...g.levelConfig,
+				silhouetteSampleMethod: { method: 'spineCurve' as const, divisions: 7, minInsideGap: 0.4 }
+			}
+		};
+		const edited = withSpineEdit(following, (spine) => ({ ...spine, angle: 0.5 }));
+		expect(edited.levelConfig.silhouetteSampleMethod).toEqual({
+			method: 'spineCurve',
+			divisions: 7,
+			minInsideGap: 0.4
+		});
+	});
+
+	it('returns the globule unchanged without a silhouette or spine', () => {
+		const g = {
+			...generateDefaultGlobuleConfig(),
+			spineCurveConfig: undefined,
+			silhouetteConfig: undefined
+		} as never;
+		expect(withSpineEdit(g, (spine) => spine)).toBe(g);
 	});
 });

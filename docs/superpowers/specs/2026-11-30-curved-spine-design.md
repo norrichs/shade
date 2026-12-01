@@ -120,7 +120,7 @@ How the code works today: `PathEditor` keeps drag changes in its local `curveDef
 
 ### Editor UI
 
-- **Spine tab** in `Silhouette.svelte`, next to Silhouette and Depth, shown when the sample method is "Follow Spine" (`spineCurve`).
+- **Spine tab** in `Silhouette.svelte`, next to Silhouette and Depth, always shown. A globule with no stored spine shows the straight one it would be seeded with. **Any spine edit** (drag, add/split/remove, angle, min inside gap, Straighten) **switches the sample method to "Follow Spine"** (`spineCurve`) in the same write, keeping `divisions`. *(Changed by Ben after the first build; was: shown only under Follow Spine.)*
 - **Overlay**: each level drawn as a short line across the spine, perpendicular to it, at the level's actual in-plane width. This is effectively a side view of the tube, so inside gaps are visible directly. The lines move live while dragging.
 - **Controls**: Divisions (existing), Min inside gap (`f`, as a percentage), Spine angle (degrees).
 - **Sample method select**: add "Follow Spine".

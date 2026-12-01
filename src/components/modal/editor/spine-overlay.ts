@@ -1,6 +1,12 @@
 import { deepClone } from '#lib/deep-clone.js';
 import { straightSpineFor } from '#lib/shades-config.js';
-import type { BezierConfig, GlobuleConfig, PointConfig2 } from '#lib/types.js';
+import type {
+	BezierConfig,
+	CurveSampleMethod,
+	GlobuleConfig,
+	PointConfig2,
+	SpineCurveConfig
+} from '#lib/types.js';
 import {
 	computeSpinePlacement,
 	Q_CAP,
@@ -48,6 +54,31 @@ export const withSpineSeeded = (globule: GlobuleConfig): GlobuleConfig => {
 	if (globule.spineCurveConfig) return globule;
 	if (!globule.silhouetteConfig?.curves?.length) return globule;
 	return { ...globule, spineCurveConfig: straightSpineFor(globule.silhouetteConfig) };
+};
+
+/** The Follow Spine sample method, keeping `divisions` and, if already following, `minInsideGap`. */
+export const followSpineMethod = (method: CurveSampleMethod): CurveSampleMethod =>
+	method.method === 'spineCurve' ? method : { method: 'spineCurve', divisions: method.divisions };
+
+/**
+ * Apply an edit to a globule's spine, seeding a straight spine first if it has none,
+ * and switch sampling to Follow Spine in the same write: editing the spine is how
+ * the designer opts into it. Without a silhouette to seed from, nothing changes.
+ */
+export const withSpineEdit = (
+	globule: GlobuleConfig,
+	edit: (spine: SpineCurveConfig) => SpineCurveConfig
+): GlobuleConfig => {
+	const seeded = withSpineSeeded(globule);
+	if (!seeded.spineCurveConfig) return globule;
+	return {
+		...seeded,
+		spineCurveConfig: edit(seeded.spineCurveConfig),
+		levelConfig: {
+			...seeded.levelConfig,
+			silhouetteSampleMethod: followSpineMethod(seeded.levelConfig.silhouetteSampleMethod)
+		}
+	};
 };
 
 /** Unit direction a curve leaves its end anchor in: the last handle, or earlier points if it collapsed. */
