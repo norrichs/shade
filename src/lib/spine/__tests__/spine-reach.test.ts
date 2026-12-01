@@ -90,4 +90,25 @@ describe('makeReachAt', () => {
 		expect(scaled.plus).toBeCloseTo(base.plus * 1.5, 9);
 		expect(scaled.minus).toBeCloseTo(base.minus * 1.5, 9);
 	});
+
+	it('caches reach per t', () => {
+		const levelConfig = levelConfigWith([1]);
+		const prototypeAt = buildPrototypeAt({ ...globule, levelConfig });
+		let calls = 0;
+		const reachAt = makeReachAt({
+			silhouetteConfig: globule.silhouetteConfig,
+			depthCurveConfig: globule.depthCurveConfig,
+			// One prototype per ring built, so this counts generateLevel runs.
+			prototypeAt: (t) => {
+				calls++;
+				return prototypeAt(t);
+			},
+			levelConfig,
+			angle: 0
+		});
+		const first = reachAt(0.5);
+		const second = reachAt(0.5);
+		expect(second).toEqual(first);
+		expect(calls).toBe(1);
+	});
 });

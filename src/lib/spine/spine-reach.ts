@@ -11,6 +11,9 @@ import type { ReachAt } from './spine-placement';
  * The ring is built like `divideCurvePath` builds it, centred on the axis (z = 0).
  * Level offset scales are applied at their largest, which is conservative; offset
  * rotations are ignored.
+ *
+ * Results are memoized per t for the life of the returned function: the placement and the
+ * editor's guard ask for the same sample fractions on every evaluation.
  */
 export const makeReachAt = ({
 	silhouetteConfig,
@@ -34,7 +37,11 @@ export const makeReachAt = ({
 	const dx = Math.cos(angle);
 	const dy = Math.sin(angle);
 
+	const cache = new Map<number, { plus: number; minus: number }>();
+
 	return (t) => {
+		const cached = cache.get(t);
+		if (cached) return { ...cached };
 		const silhouetteValue = silhouette.getPointAt(t);
 		const offset: LevelOffset = {
 			x: 0,
@@ -55,6 +62,7 @@ export const makeReachAt = ({
 			plus = Math.max(plus, along);
 			minus = Math.max(minus, -along);
 		}
+		cache.set(t, { plus, minus });
 		return { plus, minus };
 	};
 };
