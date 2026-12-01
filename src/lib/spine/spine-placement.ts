@@ -4,13 +4,13 @@ import { DEFAULT_MIN_INSIDE_GAP, type SpineCurveConfig } from '#lib/types.js';
 /** Floor on the inside-gap fraction q; below it a spine is invalid and the density stops shrinking. */
 export const Q_CAP = 0.2;
 /** Number of equal arc-length intervals the spine is sampled at. */
-export const SPINE_SAMPLES = 200;
+const SPINE_SAMPLES = 200;
 
 /** Reach of the untilted ring at silhouette fraction t, along local +d and −d (≥ 0). */
 export type ReachAt = (t: number) => { plus: number; minus: number };
 /** A frame on the spine in (u, v) space; phi is the ring's rotation about the bend axis. */
-export type SpineFrame = { point: Vector2; tangent: Vector2; phi: number };
-export type PlacedLevel = SpineFrame & { s: number; t: number };
+type SpineFrame = { point: Vector2; tangent: Vector2; phi: number };
+type PlacedLevel = SpineFrame & { s: number; t: number };
 export type SpinePlacement = {
 	length: number;
 	/** divisions + 1 levels, s strictly increasing, first 0, last length. */
