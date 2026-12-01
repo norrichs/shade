@@ -140,7 +140,7 @@ const toSection = (level: Level): Section => ({
 });
 
 /** +1 when the silhouette runs up (last anchor above the first), else -1. */
-const silhouetteDirection = (silhouetteConfig: SilhouetteConfig): 1 | -1 => {
+export const silhouetteDirection = (silhouetteConfig: SilhouetteConfig): 1 | -1 => {
 	const { curves } = silhouetteConfig;
 	if (curves.length === 0) return -1;
 	const first = curves[0].points[0].y;

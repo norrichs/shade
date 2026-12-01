@@ -7,6 +7,6 @@
  */
 import { writable } from 'svelte/store';
 
-export type SilhouetteTab = 'silhouette' | 'depth';
+export type SilhouetteTab = 'silhouette' | 'depth' | 'spine';
 
 export const silhouetteTab = writable<SilhouetteTab>('silhouette');

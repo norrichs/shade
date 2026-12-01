@@ -1,7 +1,7 @@
 import { describe, it, expect } from '@jest/globals';
 import { Vector3 } from 'three';
 
-import { generateSections } from '../../generate-level';
+import { generateSections, silhouetteDirection } from '../../generate-level';
 import { buildPrototypeAt } from '../../generate-shape';
 import { generateDefaultGlobuleConfig, straightSpineFor } from '../../shades-config';
 import type {
@@ -9,7 +9,6 @@ import type {
 	GlobuleConfig,
 	LevelConfig,
 	PointConfig2,
-	SilhouetteConfig,
 	SpineCurveConfig
 } from '../../types';
 import type { Section } from '../../projection-geometry/types';
@@ -68,12 +67,6 @@ const ringOf = (section: Section) => section.points.slice(0, -1);
 
 const centroid = (points: Vector3[]) =>
 	points.reduce((sum, p) => sum.add(p), new Vector3()).divideScalar(points.length);
-
-const silhouetteDirection = (silhouette: SilhouetteConfig): 1 | -1 => {
-	const first = silhouette.curves[0].points[0].y;
-	const last = silhouette.curves[silhouette.curves.length - 1].points[3].y;
-	return last > first ? 1 : -1;
-};
 
 /** The spine point (mapped to 3D) and tangent at each placed level, as the generator should use. */
 const expectedFrames = (globule: GlobuleConfig) => {

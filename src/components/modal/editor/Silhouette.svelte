@@ -1,8 +1,11 @@
 <script lang="ts">
 	import { get } from 'svelte/store';
 	import { superConfigStore } from '#lib/stores/index.js';
-	import { getCurvePoints } from '#lib/generate-level.js';
-	import { validateGlobuleShapeConfigs } from '#lib/generate-shape.js';
+	import { getCurvePoints, silhouetteDirection } from '#lib/generate-level.js';
+	import { buildPrototypeAt, validateGlobuleShapeConfigs } from '#lib/generate-shape.js';
+	import { straightSpineFor } from '#lib/shades-config.js';
+	import { buildSpineCurve, computeSpinePlacement } from '#lib/spine/spine-placement.js';
+	import { makeReachAt } from '#lib/spine/spine-reach.js';
 	import { gcsMarkers } from '#lib/gcs/gcs-markers.js';
 	import type {
 		BezierConfig,
@@ -10,13 +13,14 @@
 		NarrowRegionConfig,
 		SuperGlobuleConfig
 	} from '#lib/types.js';
-	import { isCurveSampleMethodMethod } from '#lib/types.js';
+	import { DEFAULT_MIN_INSIDE_GAP, isCurveSampleMethodMethod } from '#lib/types.js';
 	import NumberInput from '../../controls/super-control/NumberInput.svelte';
 	import Container from './Container.svelte';
 	import Editor from './Editor.svelte';
 	import LabeledControl from './LabeledControl.svelte';
 	import PathEditor, { type PathEditorOverlayContext } from './PathEditor.svelte';
 	import { closeLoop, neighborPointMatch } from './path-editor';
+	import { spineGuard, spineLevelLines } from './spine-overlay';
 	import { fillPathToAxis, mirrorCurvesAcrossY } from './curve-preview';
 	import { silhouetteTab, type SilhouetteTab } from './silhouette-editor-store';
 
@@ -161,10 +165,132 @@
 		size: { width: 300, height: 300 }
 	};
 
-	const tabs: { id: SilhouetteTab; label: string }[] = [
+	const allTabs: { id: SilhouetteTab; label: string }[] = [
 		{ id: 'silhouette', label: 'Silhouette' },
-		{ id: 'depth', label: 'Depth' }
+		{ id: 'depth', label: 'Depth' },
+		{ id: 'spine', label: 'Spine' }
 	];
+
+	let spineActive = $derived(levelConfig?.silhouetteSampleMethod.method === 'spineCurve');
+	let tabs = $derived(allTabs.filter((tab) => tab.id !== 'spine' || spineActive));
+
+	// The Spine tab disappears with the method; don't leave the editor on a hidden tab.
+	$effect(() => {
+		if ($silhouetteTab === 'spine' && !spineActive) silhouetteTab.set('silhouette');
+	});
+
+	let spineConfig = $derived(globuleConfig?.spineCurveConfig);
+	let minInsideGap = $derived.by(() => {
+		const method = levelConfig?.silhouetteSampleMethod;
+		return method?.method === 'spineCurve'
+			? (method.minInsideGap ?? DEFAULT_MIN_INSIDE_GAP)
+			: DEFAULT_MIN_INSIDE_GAP;
+	});
+
+	/**
+	 * What the placement needs, built once per stored config (not per pointer move).
+	 * `buildPrototypeAt` throws on an invalid shape config; then nothing is drawn.
+	 */
+	let spineInput = $derived.by(() => {
+		if (!spineActive || !globuleConfig || !levelConfig || !silhouetteConfig || !spineConfig)
+			return undefined;
+		try {
+			return {
+				reachAt: makeReachAt({
+					silhouetteConfig,
+					depthCurveConfig: globuleConfig.depthCurveConfig,
+					prototypeAt: buildPrototypeAt(globuleConfig),
+					levelConfig,
+					angle: spineConfig.angle
+				}),
+				divisions: levelConfig.silhouetteSampleMethod.divisions,
+				minInsideGap,
+				// Same rule as the generator, so overlay and model agree.
+				referenceV: silhouetteDirection(silhouetteConfig)
+			};
+		} catch {
+			return undefined;
+		}
+	});
+
+	let spineCurveGuard = $derived(
+		spineInput && spineConfig ? spineGuard({ ...spineInput, angle: spineConfig.angle }) : undefined
+	);
+
+	const setSpineCurves = (curves: BezierConfig[]) =>
+		updateGlobule((globule) => ({
+			...globule,
+			spineCurveConfig: { ...globule.spineCurveConfig, curves }
+		}));
+
+	const setSpineAngle = (degrees: number) =>
+		updateGlobule((globule) => ({
+			...globule,
+			spineCurveConfig: { ...globule.spineCurveConfig, angle: degrees * RADIANS_PER_DEGREE }
+		}));
+
+	const straightenSpine = () =>
+		updateGlobule((globule) => ({
+			...globule,
+			spineCurveConfig: straightSpineFor(globule.silhouetteConfig)
+		}));
+
+	/** Stored as a fraction, edited as a percentage. */
+	const setMinInsideGap = (percent: number) =>
+		updateLevelConfig((level) => ({
+			...level,
+			silhouetteSampleMethod: {
+				...level.silhouetteSampleMethod,
+				minInsideGap: percent / 100
+			} as CurveSampleMethod
+		}));
+
+	const RED = '#c00';
+	const VIOLATION_STEPS = 24;
+
+	/** Model-space points to display space, through the editor's own mapping. */
+	const toDisplayPoints = (
+		points: { x: number; y: number }[],
+		toDisplay: PathEditorOverlayContext['toDisplay']
+	) =>
+		toDisplay(
+			points.map((p) => ({
+				type: 'BezierConfig' as const,
+				points: [p, p, p, p].map((q) => ({
+					type: 'PointConfig2' as const,
+					x: q.x,
+					y: q.y
+				})) as BezierConfig['points']
+			}))
+		).map((curve) => ({ x: curve.points[0].x, y: curve.points[0].y }));
+
+	/** Level segments and too-tight stretches for the live spine, in display space. */
+	const spineDrawing = ({ modelCurveDef, toDisplay }: PathEditorOverlayContext) => {
+		if (!spineInput || !spineConfig) return { lines: [], violations: [] };
+		const spine = { ...spineConfig, curves: modelCurveDef };
+		const placement = computeSpinePlacement({ ...spineInput, spine });
+		const ends = toDisplayPoints(
+			spineLevelLines(placement, spineInput.reachAt).flatMap(({ a, b }) => [a, b]),
+			toDisplay
+		);
+		const lines = Array.from({ length: ends.length / 2 }, (_, i) => ({
+			a: ends[2 * i],
+			b: ends[2 * i + 1]
+		}));
+		const curve = buildSpineCurve(spine);
+		const violations = placement.violations.map(([from, to]) => {
+			const samples = Array.from({ length: VIOLATION_STEPS + 1 }, (_, k) => {
+				const point = curve.getPointAt(
+					Math.min(1, (from + ((to - from) * k) / VIOLATION_STEPS) / placement.length)
+				);
+				return { x: point.x, y: point.y };
+			});
+			return toDisplayPoints(samples, toDisplay)
+				.map((p) => `${p.x},${p.y}`)
+				.join(' ');
+		});
+		return { lines, violations };
+	};
 
 	/** Sampled level positions along the curve, in the editor's display space. */
 	const sampledPoints = (canv: PathEditorOverlayContext['canv']) => {
@@ -298,10 +424,68 @@
 							stroke-dasharray="4 4"
 						/>
 					</PathEditor>
+				{:else if $silhouetteTab === 'spine' && spineConfig}
+					{#snippet spineOverlay(context: PathEditorOverlayContext)}
+						{@const drawing = spineDrawing(context)}
+						{#each drawing.lines as line, lineIdx (lineIdx)}
+							<line
+								x1={line.a.x}
+								y1={line.a.y}
+								x2={line.b.x}
+								y2={line.b.y}
+								stroke="rgba(0,0,0,0.5)"
+								stroke-width={context.canv.scale}
+							/>
+						{/each}
+						{#each drawing.violations as polyline, violationIdx (violationIdx)}
+							<polyline
+								points={polyline}
+								fill="none"
+								stroke={RED}
+								stroke-width={4 * context.canv.scale}
+							/>
+						{/each}
+					{/snippet}
+					<PathEditor
+						flipY
+						curveDef={spineConfig.curves}
+						onChangeCurveDef={setSpineCurves}
+						config={editorConfig}
+						coupling="full"
+						enablePointTypeToggle
+						showCurveTools
+						showPointInputsToggle
+						editorId="spine"
+						overlay={spineOverlay}
+						guard={spineCurveGuard}
+					>
+						<line x1="0" y1="-100" x2="0" y2="100" stroke="black" stroke-width="0.25" />
+					</PathEditor>
 				{/if}
 			</Container>
 
 			<Container direction="column">
+				{#if $silhouetteTab === 'spine' && spineConfig}
+					<LabeledControl label="Min inside gap %">
+						<NumberInput
+							value={Math.round(minInsideGap * 100)}
+							onChange={setMinInsideGap}
+							min={10}
+							max={100}
+							hasButtons
+						/>
+					</LabeledControl>
+					<LabeledControl label="Spine angle">
+						<NumberInput
+							value={toDegrees(spineConfig.angle)}
+							onChange={setSpineAngle}
+							min={-360}
+							max={360}
+							hasButtons
+						/>
+					</LabeledControl>
+					<button onclick={straightenSpine}>Straighten</button>
+				{/if}
 				{#if $silhouetteTab === 'silhouette' && silhouetteConfig}
 					<LabeledControl label="Loop ends">
 						<input
@@ -331,6 +515,7 @@
 							<option value="divideCurvePath">By Whole Curve</option>
 							<option value="divideCurve">By Sub-curve</option>
 							<option value="preserveAspectRatio">Preserve Aspect Ratio</option>
+							<option value="spineCurve">Follow Spine</option>
 						</select>
 					</LabeledControl>
 					<LabeledControl label="Divisions">
