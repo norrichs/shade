@@ -117,6 +117,76 @@ const cloneCurveDef = (curveDef: BezierConfig[]): BezierConfig[] => {
 	}));
 };
 
+/** Higher is better; `ok` = acceptable outright. */
+export type CurveGuard = (curveDef: BezierConfig[]) => { score: number; ok: boolean };
+
+/**
+ * Applies a drag but stops at the last acceptable position, sliding along the
+ * boundary. A candidate is accepted if `ok`, or if it scores no worse than
+ * `current` (an edit that doesn't make things worse is allowed).
+ */
+export const guardedMove = ({
+	apply,
+	oldPoint,
+	newPoint,
+	current,
+	guard,
+	iterations = 20
+}: {
+	apply: (point: PointConfig2) => BezierConfig[];
+	oldPoint: PointConfig2;
+	newPoint: PointConfig2;
+	current: BezierConfig[];
+	guard: CurveGuard;
+	iterations?: number;
+}): BezierConfig[] => {
+	const baseline = guard(current).score;
+	const accepts = (curveDef: BezierConfig[]) => {
+		const result = guard(curveDef);
+		return result.ok || result.score >= baseline;
+	};
+
+	const full = apply(newPoint);
+	if (accepts(full)) return full;
+
+	const lerp = (f: number): PointConfig2 => ({
+		...newPoint,
+		x: oldPoint.x + (newPoint.x - oldPoint.x) * f,
+		y: oldPoint.y + (newPoint.y - oldPoint.y) * f
+	});
+
+	let lo = 0;
+	let hi = 1;
+	let loCurve: BezierConfig[] | null = null;
+	for (let i = 0; i < iterations; i++) {
+		const mid = (lo + hi) / 2;
+		const candidate = apply(lerp(mid));
+		if (accepts(candidate)) {
+			lo = mid;
+			loCurve = candidate;
+		} else {
+			hi = mid;
+		}
+	}
+	const best = lerp(lo);
+
+	const distance = (p: PointConfig2) => Math.hypot(p.x - oldPoint.x, p.y - oldPoint.y);
+	let result = current;
+	let furthest = 0;
+	const consider = (point: PointConfig2, curveDef: BezierConfig[] | null) => {
+		if (!curveDef || !accepts(curveDef)) return;
+		const d = distance(point);
+		if (d > furthest) {
+			furthest = d;
+			result = curveDef;
+		}
+	};
+	consider(best, loCurve);
+	consider({ ...newPoint, x: newPoint.x, y: best.y }, apply({ ...newPoint, x: newPoint.x, y: best.y }));
+	consider({ ...newPoint, x: best.x, y: newPoint.y }, apply({ ...newPoint, x: best.x, y: newPoint.y }));
+	return result;
+};
+
 export const applyLimits = ({
 	limits,
 	curveDef,

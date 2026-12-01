@@ -13,10 +13,12 @@
 		anchorDragsHandles,
 		applyLimits,
 		getCanvas,
+		guardedMove,
 		mirrorSmoothHandles,
 		removeCurve,
 		splitCurves,
 		togglePointType,
+		type CurveGuard,
 		type LimitFunction,
 		type PathEditorCanvas,
 		type PathEditorConfig
@@ -63,6 +65,7 @@
 		onChangeCurveDef,
 		manualUpdate = false,
 		limits = [],
+		guard = undefined,
 		children,
 		flipY = false,
 		showCurveTools = false,
@@ -82,6 +85,11 @@
 		onChangeCurveDef: (curveDef: BezierConfig[]) => void;
 		manualUpdate?: boolean;
 		limits?: LimitFunction[];
+		/**
+		 * Stops a drag at the last acceptable position (the point slides along the
+		 * boundary) and drops toolbar edits that make the curve worse.
+		 */
+		guard?: CurveGuard;
 		children?: Snippet;
 		/**
 		 * Render with y increasing upward, the convention the curve configs were
@@ -153,13 +161,23 @@
 		}
 	};
 
+	/** Without a guard everything is accepted; with one, `ok` or no worse than now. */
+	const guardAccepts = (candidate: BezierConfig[]) => {
+		if (!guard) return true;
+		const result = guard(candidate);
+		return result.ok || result.score >= guard(curveDef).score;
+	};
+
 	/** Takes display-space curves (from click-to-insert) back to model space. */
 	const handleUpdateDisplayCurveDef = (displayed: BezierConfig[]) => {
-		curveDef = reflectCurves(displayed);
+		const next = reflectCurves(displayed);
+		if (!guardAccepts(next)) return;
+		curveDef = next;
 		onChangeCurveDef(curveDef);
 	};
 
 	const handleUpdateCurveDef = (newCurveDef: BezierConfig[]) => {
+		if (!guardAccepts(newCurveDef)) return;
 		curveDef = newCurveDef;
 		onChangeCurveDef(curveDef);
 	};
@@ -174,6 +192,34 @@
 		// them from emitting a spurious change between the two clicks.
 		const current = curveDef[curveIndex].points[pointIndex];
 		if (current.x === newPoint.x && current.y === newPoint.y) return false;
+
+		if (guard) {
+			const before = curveDef;
+			const apply = (point: PointConfig2) => {
+				if (effectiveLimits.length === 0) {
+					const copy = structuredClone($state.snapshot(before)) as BezierConfig[];
+					copy[curveIndex].points[pointIndex] = point;
+					return copy;
+				}
+				return applyLimits({
+					limits: effectiveLimits,
+					curveDef: before,
+					curveIndex,
+					pointIndex,
+					newPoint: point,
+					oldPoint: { ...current },
+					closed
+				});
+			};
+			curveDef = guardedMove({
+				apply,
+				oldPoint: { ...current },
+				newPoint,
+				current: before,
+				guard
+			});
+			return true;
+		}
 
 		if (effectiveLimits.length === 0) {
 			curveDef[curveIndex].points[pointIndex] = newPoint;
