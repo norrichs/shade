@@ -1,6 +1,7 @@
 import type { BezierConfig } from '#lib/types.js';
 import { computeSpinePlacement, Q_CAP, type ReachAt } from '#lib/spine/spine-placement.js';
-import { spineGuard, spineLevelLines } from '../spine-overlay';
+import { generateDefaultGlobuleConfig } from '#lib/shades-config.js';
+import { spineGuard, spineLevelLines, withSpineSeeded } from '../spine-overlay';
 
 type P = [number, number];
 
@@ -57,5 +58,31 @@ describe('spineGuard', () => {
 		const good = guard(straight);
 		expect(good.ok).toBe(true);
 		expect(good.score).toBeGreaterThanOrEqual(Q_CAP);
+	});
+});
+
+describe('withSpineSeeded', () => {
+	const globule = () => generateDefaultGlobuleConfig();
+
+	it('seeds a missing spine from the silhouette', () => {
+		const g = { ...globule(), spineCurveConfig: undefined } as unknown as ReturnType<
+			typeof globule
+		>;
+		const seeded = withSpineSeeded(g);
+		expect(seeded.spineCurveConfig.curves.length).toBeGreaterThan(0);
+	});
+
+	it('leaves an existing spine untouched', () => {
+		const g = globule();
+		expect(withSpineSeeded(g)).toBe(g);
+	});
+
+	it('returns the globule unchanged without a silhouette', () => {
+		const g = {
+			...globule(),
+			spineCurveConfig: undefined,
+			silhouetteConfig: undefined
+		} as unknown as ReturnType<typeof globule>;
+		expect(withSpineSeeded(g)).toBe(g);
 	});
 });

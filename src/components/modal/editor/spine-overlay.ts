@@ -1,4 +1,5 @@
-import type { BezierConfig } from '#lib/types.js';
+import { straightSpineFor } from '#lib/shades-config.js';
+import type { BezierConfig, GlobuleConfig } from '#lib/types.js';
 import {
 	computeSpinePlacement,
 	Q_CAP,
@@ -40,3 +41,10 @@ export const spineGuard =
 		});
 		return { score: minQ, ok: minQ >= Q_CAP };
 	};
+
+/** Gives a globule without a spine a straight one along its silhouette; otherwise leaves it as is. */
+export const withSpineSeeded = (globule: GlobuleConfig): GlobuleConfig => {
+	if (globule.spineCurveConfig) return globule;
+	if (!globule.silhouetteConfig?.curves?.length) return globule;
+	return { ...globule, spineCurveConfig: straightSpineFor(globule.silhouetteConfig) };
+};

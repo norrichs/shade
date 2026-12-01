@@ -20,7 +20,7 @@
 	import LabeledControl from './LabeledControl.svelte';
 	import PathEditor, { type PathEditorOverlayContext } from './PathEditor.svelte';
 	import { closeLoop, neighborPointMatch } from './path-editor';
-	import { spineGuard, spineLevelLines } from './spine-overlay';
+	import { spineGuard, spineLevelLines, withSpineSeeded } from './spine-overlay';
 	import { fillPathToAxis, mirrorCurvesAcrossY } from './curve-preview';
 	import { silhouetteTab, type SilhouetteTab } from './silhouette-editor-store';
 
@@ -107,13 +107,19 @@
 	const setSampleMethod = (event: Event) => {
 		const value = (event.target as HTMLSelectElement).value;
 		if (!isCurveSampleMethodMethod(value)) return;
-		updateLevelConfig((level) => ({
-			...level,
-			silhouetteSampleMethod: {
-				...level.silhouetteSampleMethod,
-				method: value
-			} as CurveSampleMethod
-		}));
+		updateGlobule((globule) => {
+			const next = {
+				...globule,
+				levelConfig: {
+					...globule.levelConfig,
+					silhouetteSampleMethod: {
+						...globule.levelConfig.silhouetteSampleMethod,
+						method: value
+					} as CurveSampleMethod
+				}
+			};
+			return value === 'spineCurve' ? withSpineSeeded(next) : next;
+		});
 	};
 
 	const setDivisions = (value: number) =>
@@ -241,7 +247,7 @@
 			...level,
 			silhouetteSampleMethod: {
 				...level.silhouetteSampleMethod,
-				minInsideGap: percent / 100
+				minInsideGap: Math.min(1, Math.max(0.1, percent / 100))
 			} as CurveSampleMethod
 		}));
 

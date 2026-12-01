@@ -182,8 +182,14 @@ export const guardedMove = ({
 		}
 	};
 	consider(best, loCurve);
-	consider({ ...newPoint, x: newPoint.x, y: best.y }, apply({ ...newPoint, x: newPoint.x, y: best.y }));
-	consider({ ...newPoint, x: best.x, y: newPoint.y }, apply({ ...newPoint, x: best.x, y: newPoint.y }));
+	consider(
+		{ ...newPoint, x: newPoint.x, y: best.y },
+		apply({ ...newPoint, x: newPoint.x, y: best.y })
+	);
+	consider(
+		{ ...newPoint, x: best.x, y: newPoint.y },
+		apply({ ...newPoint, x: best.x, y: newPoint.y })
+	);
 	return result;
 };
 
