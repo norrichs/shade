@@ -67,6 +67,8 @@ Editing must feel **continuous**. While the designer drags a spine control point
 
 A level at spine position `s` reads the silhouette at fraction `t = s / L`, using the same arc-length fraction convention as the existing `divideCurvePath` (`silhouette.getPointAt(t)`). It takes its **radius** from the silhouette's `x` there, as today; the silhouette's `y` is ignored because the spine supplies the position. Net effect: the silhouette is stretched along the spine, and sliding a level along the spine also slides where it samples the silhouette. A straight spine therefore behaves like "By Whole Curve" sampling, with height `L`.
 
+**Revised (Ben, after the first build): the silhouette keeps its height.** Placing levels purely by arc length unrolled a rim that curls back on itself and pushed it out past the spine's end. Now a level is chosen by its silhouette fraction `t`, and sits on the spine at `s = h(t)·L`. Here `h(t)` is the silhouette's height at `t`, normalized so its start anchor is 0 and its end anchor 1 (stretch to fit, option A). A curl that goes below 0 or past 1 sits on the spine carried straight on past that end. The spacing rule spreads levels in `t` instead of in `s`. A straight spine reproduces the unbent model exactly, curls included. A silhouette whose ends sit at the same height falls back to `h(t) = t`.
+
 ### Placing each level in 3D
 
 1. Build the level ring as today (prototype at `t`, silhouette radius, depth curve, then `applyOffsetToLevel` in the level's local frame, centered at the origin).

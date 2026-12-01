@@ -1,7 +1,7 @@
 import { describe, it, expect } from '@jest/globals';
 import { Vector3 } from 'three';
 
-import { generateSections, silhouetteDirection } from '../../generate-level';
+import { generateSections } from '../../generate-level';
 import { buildPrototypeAt } from '../../generate-shape';
 import { generateDefaultGlobuleConfig, straightSpineFor } from '../../shades-config';
 import type {
@@ -14,7 +14,7 @@ import type {
 import type { Section } from '../../projection-geometry/types';
 import sconce from '../../__tests__/asymmetric-sconce-globule.fixture.json';
 import { buildSpineCurve, computeSpinePlacement } from '../spine-placement';
-import { makeReachAt } from '../spine-reach';
+import { spinePlacementInput } from '../spine-input';
 
 const DIVISIONS = 12;
 
@@ -72,25 +72,15 @@ const centroid = (points: Vector3[]) =>
 const expectedFrames = (globule: GlobuleConfig) => {
 	const g = withMethod(globule, 'spineCurve');
 	const spineConfig = g.spineCurveConfig;
-	const reachAt = makeReachAt({
-		silhouetteConfig: g.silhouetteConfig,
-		depthCurveConfig: g.depthCurveConfig,
-		prototypeAt: buildPrototypeAt(g),
-		levelConfig: g.levelConfig,
-		angle: spineConfig.angle
-	});
-	const placement = computeSpinePlacement({
-		spine: spineConfig,
-		reachAt,
-		divisions: DIVISIONS,
-		referenceV: silhouetteDirection(g.silhouetteConfig)
-	});
+	const placement = computeSpinePlacement(spinePlacementInput(g, buildPrototypeAt(g)));
 	const curve = buildSpineCurve(spineConfig);
 	const d = new Vector3(Math.cos(spineConfig.angle), Math.sin(spineConfig.angle), 0);
 	const z = new Vector3(0, 0, 1);
 	const to3D = (u: number, v: number) => d.clone().multiplyScalar(u).addScaledVector(z, v);
 	return placement.levels.map((level) => {
-		const p = curve.getPointAt(level.s / placement.length);
+		// On the spine itself the point is the exact curve point; past its ends, the straight extension.
+		const onSpine = level.s >= 0 && level.s <= placement.length;
+		const p = onSpine ? curve.getPointAt(level.s / placement.length) : level.point;
 		return {
 			point: to3D(p.x, p.y),
 			uv: p,
@@ -120,6 +110,22 @@ const allFinite = (sections: Section[]) =>
 	);
 
 describe('generateSections with the spineCurve method', () => {
+	it('straight spine reproduces divideCurvePath exactly, curled rim included', () => {
+		// The default silhouette's lower handle (y -100) dips below its end anchor (y -65): it curls back.
+		const base = symmetricGlobule(bentSpine());
+		const globule = { ...base, spineCurveConfig: straightSpineFor(base.silhouetteConfig) };
+		const zs = ringOf(sectionsFor(globule, 'divideCurvePath')[DIVISIONS - 1]).map((p) => p.z);
+		expect(Math.min(...zs)).toBeLessThan(-65);
+		const spineSections = sectionsFor(globule, 'spineCurve');
+		const plainSections = sectionsFor(globule, 'divideCurvePath');
+		expect(spineSections).toHaveLength(plainSections.length);
+		spineSections.forEach((section, i) =>
+			ringOf(section).forEach((p, j) => {
+				expect(p.distanceTo(ringOf(plainSections[i])[j])).toBeLessThan(1e-6);
+			})
+		);
+	});
+
 	it('straight spine reproduces divideCurvePath radii', () => {
 		const globule = {
 			...sconceGlobule,

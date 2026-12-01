@@ -372,3 +372,59 @@ describe('computeSpinePlacement', () => {
 		});
 	});
 });
+
+describe('heightAt: levels keep the silhouette height', () => {
+	// A rim that curls back past both ends: height runs 0 → −0.1 → … → 1.1 → 1.
+	const curled = (t: number) => t - 0.2 * Math.sin(Math.PI * 2 * t);
+	const straightDown = spine([line([0, 65], [0, -65])]);
+
+	it('sits each level at heightAt(t)·length, t evenly spaced on a straight spine', () => {
+		const placement = computeSpinePlacement({
+			spine: straightDown,
+			reachAt: constReach(10),
+			divisions: 20,
+			heightAt: curled
+		});
+		placement.levels.forEach((level, i) => {
+			expect(level.t).toBeCloseTo(i / 20, 9);
+			expect(level.s).toBeCloseTo(curled(level.t) * placement.length, 9);
+			// Straight down from y 65: the level's v is 65 − s, wherever s falls, ends included.
+			expect(level.point.y).toBeCloseTo(65 - level.s, 6);
+			expect(level.point.x).toBeCloseTo(0, 9);
+		});
+		expect(Math.min(...placement.levels.map((l) => l.s))).toBeLessThan(0);
+		expect(Math.max(...placement.levels.map((l) => l.s))).toBeGreaterThan(placement.length);
+	});
+
+	it('continues the spine straight along its end tangents past either end', () => {
+		// Bends right then heads straight down-right at its end: tangent there is (1, -1)/√2.
+		const bent = spine([bezier([0, 65], [0, 20], [20, 0], [65, -45])]);
+		const placement = computeSpinePlacement({
+			spine: bent,
+			reachAt: constReach(0),
+			divisions: 40,
+			heightAt: (t) => t * 1.2
+		});
+		const end = buildSpineCurve(bent).getPointAt(1);
+		const past = placement.levels.filter((l) => l.s > placement.length);
+		expect(past.length).toBeGreaterThan(0);
+		past.forEach((level) => {
+			const run = level.s - placement.length;
+			expect(level.point.x).toBeCloseTo(end.x + run / Math.SQRT2, 3);
+			expect(level.point.y).toBeCloseTo(end.y - run / Math.SQRT2, 3);
+			// Rotation carries on unchanged: the end tangent (1, -1)/√2 is π/4 from straight down.
+			expect(level.phi).toBeCloseTo(Math.PI / 4, 3);
+		});
+	});
+
+	it('defaults to arc length when heightAt is omitted', () => {
+		const a = computeSpinePlacement({ spine: straightDown, reachAt: constReach(5), divisions: 10 });
+		const b = computeSpinePlacement({
+			spine: straightDown,
+			reachAt: constReach(5),
+			divisions: 10,
+			heightAt: (t) => t
+		});
+		expect(b.levels.map((l) => l.s)).toEqual(a.levels.map((l) => l.s));
+	});
+});
