@@ -2,7 +2,11 @@
 	import { get } from 'svelte/store';
 	import { superConfigStore } from '#lib/stores/index.js';
 	import { getCurvePoints } from '#lib/generate-level.js';
-	import { buildPrototypeAt, validateGlobuleShapeConfigs } from '#lib/generate-shape.js';
+	import {
+		buildPrototypeAt,
+		generateSilhouette,
+		validateGlobuleShapeConfigs
+	} from '#lib/generate-shape.js';
 	import { straightSpineFor } from '#lib/shades-config.js';
 	import { buildSpineCurve, computeSpinePlacement } from '#lib/spine/spine-placement.js';
 	import { spinePlacementInput } from '#lib/spine/spine-input.js';
@@ -294,12 +298,33 @@
 		return { lines, violations };
 	};
 
+	/**
+	 * Under Follow Spine, the silhouette fractions the generator samples rings at: the
+	 * stored spine's placement t values. Derived, so it isn't recomputed per redraw.
+	 */
+	let spineSampleTs = $derived.by(() => {
+		if (!spineInput) return undefined;
+		try {
+			return computeSpinePlacement(spineInput).levels.map((level) => level.t);
+		} catch {
+			return undefined;
+		}
+	});
+
 	/** Sampled level positions along the curve, in the editor's display space. */
 	const sampledPoints = (canv: PathEditorOverlayContext['canv']) => {
 		if (!silhouetteConfig || !levelConfig) return [];
 		const flipAxis = canv.viewBoxData.top + canv.viewBoxData.height / 2;
 		try {
 			// Vector2s from three; mapped to plain objects here so none reaches a rune.
+			if (spineActive) {
+				if (!spineSampleTs) return [];
+				const silhouette = generateSilhouette(silhouetteConfig);
+				return spineSampleTs.map((t) => {
+					const point = silhouette.getPointAt(t);
+					return { x: point.x, y: 2 * flipAxis - point.y };
+				});
+			}
 			return getCurvePoints(silhouetteConfig, levelConfig.silhouetteSampleMethod).points.map(
 				(point) => ({ x: point.x, y: 2 * flipAxis - point.y })
 			);
