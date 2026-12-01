@@ -1,5 +1,6 @@
+import { deepClone } from '#lib/deep-clone.js';
 import { straightSpineFor } from '#lib/shades-config.js';
-import type { BezierConfig, GlobuleConfig } from '#lib/types.js';
+import type { BezierConfig, GlobuleConfig, PointConfig2 } from '#lib/types.js';
 import {
 	computeSpinePlacement,
 	Q_CAP,
@@ -47,4 +48,40 @@ export const withSpineSeeded = (globule: GlobuleConfig): GlobuleConfig => {
 	if (globule.spineCurveConfig) return globule;
 	if (!globule.silhouetteConfig?.curves?.length) return globule;
 	return { ...globule, spineCurveConfig: straightSpineFor(globule.silhouetteConfig) };
+};
+
+/** Unit direction a curve leaves its end anchor in: the last handle, or earlier points if it collapsed. */
+const endDirection = (curve: BezierConfig): Point => {
+	const [p0, p1, p2, p3] = curve.points;
+	for (const from of [p2, p1, p0]) {
+		const dx = p3.x - from.x;
+		const dy = p3.y - from.y;
+		const length = Math.hypot(dx, dy);
+		if (length > 1e-9) return { x: dx / length, y: dy / length };
+	}
+	return { x: 0, y: -1 };
+};
+
+/**
+ * Append a straight curve `step` long that continues along the last curve's end
+ * tangent, handles at 1/3 and 2/3, so the join is smooth. A spine's "add curve":
+ * the generic `addCurve` heads off sideways, which puts a corner at the join.
+ */
+export const appendTangentCurve = (curveDef: BezierConfig[], step: number): BezierConfig[] => {
+	if (curveDef.length === 0) return curveDef;
+	const curves = deepClone(curveDef);
+	const last = curves[curves.length - 1];
+	const direction = endDirection(last);
+	const end = last.points[3];
+	end.pointType = 'smooth';
+	const at = (f: number): PointConfig2 => ({
+		type: 'PointConfig2',
+		x: end.x + direction.x * step * f,
+		y: end.y + direction.y * step * f
+	});
+	curves.push({
+		type: 'BezierConfig',
+		points: [{ ...end }, at(1 / 3), at(2 / 3), at(1)]
+	});
+	return curves;
 };

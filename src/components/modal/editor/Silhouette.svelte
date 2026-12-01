@@ -20,7 +20,12 @@
 	import LabeledControl from './LabeledControl.svelte';
 	import PathEditor, { type PathEditorOverlayContext } from './PathEditor.svelte';
 	import { closeLoop, neighborPointMatch } from './path-editor';
-	import { spineGuard, spineLevelLines, withSpineSeeded } from './spine-overlay';
+	import {
+		appendTangentCurve,
+		spineGuard,
+		spineLevelLines,
+		withSpineSeeded
+	} from './spine-overlay';
 	import { fillPathToAxis, mirrorCurvesAcrossY } from './curve-preview';
 	import { silhouetteTab, type SilhouetteTab } from './silhouette-editor-store';
 
@@ -455,6 +460,7 @@
 						editorId="spine"
 						overlay={spineOverlay}
 						guard={spineCurveGuard}
+						appendCurve={appendTangentCurve}
 					>
 						<line x1="0" y1="-100" x2="0" y2="100" stroke="black" stroke-width="0.25" />
 					</PathEditor>

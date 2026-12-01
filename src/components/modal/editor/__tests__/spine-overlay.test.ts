@@ -1,7 +1,9 @@
 import type { BezierConfig } from '#lib/types.js';
 import { computeSpinePlacement, Q_CAP, type ReachAt } from '#lib/spine/spine-placement.js';
 import { generateDefaultGlobuleConfig } from '#lib/shades-config.js';
-import { spineGuard, spineLevelLines, withSpineSeeded } from '../spine-overlay';
+import { buildPrototypeAt } from '#lib/generate-shape.js';
+import { spinePlacementInput } from '#lib/spine/spine-input.js';
+import { appendTangentCurve, spineGuard, spineLevelLines, withSpineSeeded } from '../spine-overlay';
 
 type P = [number, number];
 
@@ -84,5 +86,63 @@ describe('withSpineSeeded', () => {
 			silhouetteConfig: undefined
 		} as unknown as ReturnType<typeof globule>;
 		expect(withSpineSeeded(g)).toBe(g);
+	});
+});
+
+describe('appendTangentCurve', () => {
+	const endTangent = (curve: BezierConfig) => {
+		const [, , p2, p3] = curve.points;
+		const len = Math.hypot(p3.x - p2.x, p3.y - p2.y);
+		return { x: (p3.x - p2.x) / len, y: (p3.y - p2.y) / len };
+	};
+	const startTangent = (curve: BezierConfig) => {
+		const [p0, p1] = curve.points;
+		const len = Math.hypot(p1.x - p0.x, p1.y - p0.y);
+		return { x: (p1.x - p0.x) / len, y: (p1.y - p0.y) / len };
+	};
+
+	it('continues along the end tangent, step long, handles at thirds', () => {
+		const curves = [bezier([0, 0], [0, 10], [10, 20], [20, 20])];
+		const result = appendTangentCurve(curves, 30);
+		expect(result).toHaveLength(2);
+		expect(curves).toHaveLength(1);
+		const [p0, p1, p2, p3] = result[1].points;
+		expect(p0).toMatchObject({ x: 20, y: 20 });
+		const before = endTangent(result[0]);
+		const after = startTangent(result[1]);
+		expect(after.x).toBeCloseTo(before.x, 9);
+		expect(after.y).toBeCloseTo(before.y, 9);
+		expect(p1.x).toBeCloseTo(30, 9);
+		expect(p2.x).toBeCloseTo(40, 9);
+		expect(p3.x).toBeCloseTo(50, 9);
+		expect(p3.y).toBeCloseTo(20, 9);
+		expect(result[0].points[3].pointType).toBe('smooth');
+		expect(p0.pointType).toBe('smooth');
+	});
+
+	it('falls back past a collapsed end handle', () => {
+		const curves = [bezier([0, 0], [0, -10], [0, -20], [0, -20])];
+		const [p0, , , p3] = appendTangentCurve(curves, 5)[1].points;
+		expect(p3.x - p0.x).toBeCloseTo(0, 9);
+		expect(p3.y - p0.y).toBeCloseTo(-5, 9);
+	});
+
+	it('leaves an empty run alone', () => {
+		expect(appendTangentCurve([], 5)).toEqual([]);
+	});
+
+	it('the guard accepts it on a straight default spine', () => {
+		const g = generateDefaultGlobuleConfig();
+		const globule = {
+			...g,
+			levelConfig: {
+				...g.levelConfig,
+				silhouetteSampleMethod: { method: 'spineCurve' as const, divisions: 10 }
+			}
+		};
+		const { spine, ...input } = spinePlacementInput(globule, buildPrototypeAt(globule));
+		const guard = spineGuard({ ...input, angle: spine.angle });
+		const appended = appendTangentCurve(spine.curves, 13);
+		expect(guard(appended).ok).toBe(true);
 	});
 });

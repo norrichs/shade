@@ -72,6 +72,7 @@
 		flipY = false,
 		showCurveTools = false,
 		curveStep = undefined,
+		appendCurve = addCurve,
 		minCurves = 1,
 		coupling = 'none',
 		enablePointTypeToggle = false,
@@ -104,6 +105,8 @@
 		showCurveTools?: boolean;
 		/** How far an appended curve reaches, in model units. Defaults to a tenth of the viewBox. */
 		curveStep?: number;
+		/** What the toolbar's add does on an open run; defaults to `addCurve`. */
+		appendCurve?: (curveDef: BezierConfig[], step: number) => BezierConfig[];
 		minCurves?: number;
 		coupling?: PointCoupling;
 		enablePointTypeToggle?: boolean;
@@ -343,7 +346,7 @@
 			<CurveToolbar
 				onAdd={() =>
 					handleUpdateCurveDef(
-						closed ? splitCurves(curveDef, curveDef.length - 1) : addCurve(curveDef, step)
+						closed ? splitCurves(curveDef, curveDef.length - 1) : appendCurve(curveDef, step)
 					)}
 				onSplit={() => handleUpdateCurveDef(splitCurves(curveDef))}
 				onRemove={() => handleUpdateCurveDef(removeCurve(curveDef, minCurves, closed))}
