@@ -33,7 +33,8 @@
 		'tiledAntalyaPattern-0',
 		'tiledSimpleHexPattern-0',
 		'tiledAsanohaPattern-1',
-		'tiledAsanohaSplitPattern-0'
+		'tiledAsanohaSplitPattern-0',
+		'tiledFlowerOfLifePattern-0'
 	];
 
 	let patternTypeConfig = $derived($patternConfigStore.patternTypeConfig);
@@ -486,6 +487,17 @@
 									setInner({
 										keepPartnerSeam: (event.currentTarget as HTMLInputElement).checked
 									})}
+							/>
+						</LabeledControl>
+					{/if}
+					{#if patternTypeConfig.type === 'tiledFlowerOfLifePattern-0'}
+						<!-- A straight line across the band's start and end edges. -->
+						<LabeledControl label="End Caps">
+							<input
+								type="checkbox"
+								checked={!!inner.endCaps}
+								onchange={(event) =>
+									setInner({ endCaps: (event.currentTarget as HTMLInputElement).checked })}
 							/>
 						</LabeledControl>
 					{/if}

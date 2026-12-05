@@ -774,6 +774,11 @@ export type TiledPatternConfig = {
 		 */
 		endTermination?: EndTermination;
 		/**
+		 * Flower of Life. When true, a straight line closes the band's start and
+		 * end edges. Absent is false.
+		 */
+		endCaps?: boolean;
+		/**
 		 * HexParquet2. A facet whose `seamDeviation` exceeds this fraction of its
 		 * quad size is reported in a warning. Default 0.1.
 		 */

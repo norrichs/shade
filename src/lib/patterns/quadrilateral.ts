@@ -10,9 +10,11 @@ import {
 	isMovePathSegment,
 	isLinePathSegment,
 	isQuadraticBezierPathSegment,
-	isCubicBezierPathSegment
+	isCubicBezierPathSegment,
+	isArcPathSegment
 } from '#lib/types.js';
 import type { Vector3 } from 'three';
+import { arcCenterParams, arcPointAt, arcThroughPoints } from '#lib/patterns/arc.js';
 
 export const getQuadrilateralTransformMatrix = (
 	quad: Quadrilateral
@@ -61,8 +63,32 @@ export const transformPatternByQuad = (
 	quad: Quadrilateral
 ): PathSegment[] => {
 	const tx = getQuadrilateralTransformMatrix(quad);
-	// const p0 = { x: pattern[0][1] || 0, y: pattern[0][2] || 0 };
+	const map = (p: Point) => transformPointByQuadrilateralTransform(p, tx, quad.a);
+	// Unit-space pen position and subpath start, needed to map arcs.
+	let cursor: Point = { x: 0, y: 0 };
+	let subpathStart: Point = cursor;
 	const transformedSegments: PathSegment[] = pattern.map((segment) => {
+		const from = cursor;
+		if (segment[0] === 'Z') {
+			cursor = subpathStart;
+		} else {
+			cursor = {
+				x: segment[segment.length - 2] as number,
+				y: segment[segment.length - 1] as number
+			};
+			if (segment[0] === 'M') subpathStart = cursor;
+		}
+		if (isArcPathSegment(segment)) {
+			// The quad map is bilinear, so it takes a circle to no circle at all.
+			// Map the arc's start, middle and end and draw the circular arc through
+			// them: exact at both ends, so arcs still meet across quad boundaries.
+			const params = arcCenterParams(from, segment);
+			if (!params) {
+				const end = map(cursor);
+				return ['L', end.x, end.y] as LinePathSegment;
+			}
+			return arcThroughPoints(map(from), map(arcPointAt(params, 0.5)), map(cursor));
+		}
 		if (isMovePathSegment(segment) || isLinePathSegment(segment)) {
 			const newCoord = transformPointByQuadrilateralTransform(
 				{ x: segment[1], y: segment[2] },

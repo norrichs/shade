@@ -1,4 +1,5 @@
 import type { PathSegment } from '#lib/types.js';
+import { sampleArc } from '#lib/patterns/arc.js';
 
 export type Pt = { x: number; y: number };
 export type BBox = { minX: number; minY: number; maxX: number; maxY: number };
@@ -19,7 +20,7 @@ export type Contour = {
 	centroid: Pt;
 };
 
-/** Samples per cubic/quadratic segment. Enough for centroid and containment. */
+/** Samples per cubic/quadratic/arc segment. Enough for centroid and containment. */
 const CURVE_SAMPLES = 8;
 
 const cubicAt = (p0: Pt, c1: Pt, c2: Pt, p1: Pt, t: number): Pt => {
@@ -140,9 +141,8 @@ export const splitContours = (path: PathSegment[]): Contour[] => {
 			}
 			cursor = p1;
 		} else if (cmd === 'A') {
-			const p1 = { x: seg[6], y: seg[7] };
-			points.push(p1);
-			cursor = p1;
+			points.push(...sampleArc(cursor, seg, CURVE_SAMPLES));
+			cursor = { x: seg[6], y: seg[7] };
 		} else if (cmd === 'Z') {
 			flush(i + 1);
 		}
@@ -174,8 +174,8 @@ export const bboxContains = (outer: BBox, inner: BBox): boolean =>
 /**
  * Every `M`-run of a path as a polyline, open or closed. Unlike
  * `splitContours`, it keeps open runs (split outline pieces, disconnect lines)
- * and does no measuring. `Z` appends the run's first point. Arcs are treated as
- * straight to their endpoint — merged paths contain none.
+ * and does no measuring. `Z` appends the run's first point. Curves and arcs
+ * are sampled.
  */
 export const flattenPath = (path: PathSegment[]): Pt[][] => {
 	const runs: Pt[][] = [];
@@ -224,8 +224,8 @@ export const flattenPath = (path: PathSegment[]): Pt[][] => {
 				break;
 			}
 			case 'A':
+				run.push(...sampleArc(cur, seg, CURVE_SAMPLES));
 				cur = { x: seg[6], y: seg[7] };
-				run.push(cur);
 				break;
 			case 'Z':
 				if (run.length > 0) {

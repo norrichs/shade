@@ -50,6 +50,12 @@ import {
 	generateAsanohaPreview,
 	generateAsanohaSubunits
 } from './tiled-asanoha-pattern';
+import {
+	FLOWER_OF_LIFE_SUBUNIT_COUNT,
+	adjustFlowerOfLifeAfterMapping,
+	generateFlowerOfLifePreview,
+	generateFlowerOfLifeSubunits
+} from './tiled-flower-of-life-pattern';
 import { generateGridPattern, adjustGridPatternAfterMapping } from './tiled-grid-pattern';
 import { algorithms } from './pattern-registry';
 import {
@@ -160,6 +166,18 @@ export const patterns: { [key: string]: PatternGenerator } = {
 			tubes: TubeCutPattern[]
 		) => adjustSimpleHexAfterTiling(bands, tiledPatternConfig, tubes),
 		adjustAfterTilingNeedsEndPartners: false
+	},
+	'tiledFlowerOfLifePattern-0': {
+		subunitCount: FLOWER_OF_LIFE_SUBUNIT_COUNT,
+		// The single-unit form is the preview (B and A stacked into one quad).
+		getPattern: () => generateFlowerOfLifePreview(),
+		getSubunitPatterns: () => generateFlowerOfLifeSubunits(),
+		tagAnchor: { facetIndex: 0, quadEdge: { edge: 'ab', position: 'midPoint' } },
+		adjustAfterMapping: (
+			patternBand: PathSegment[][],
+			quadBand: Quadrilateral[],
+			tiledPatternConfig: TiledPatternConfig
+		) => adjustFlowerOfLifeAfterMapping(patternBand, quadBand, tiledPatternConfig)
 	},
 	'tiledGridPattern-0': {
 		getPattern: (
