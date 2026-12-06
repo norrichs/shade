@@ -474,6 +474,8 @@ export const tiledPatternConfigs: { [key: string]: TiledPatternConfig } = {
 			endsTrimmed: false,
 			endLooped: 0,
 			endCaps: false,
+			// Bands are cut apart, so each draws its whole outline, left seam included.
+			keepPartnerSeam: true,
 			scaleConfig: defaultScaleConfig
 		}
 	},

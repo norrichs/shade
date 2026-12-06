@@ -246,9 +246,9 @@ const EXPECTED: Record<string, unknown> = {
 		rest: 'b4d3e1ed2a50b625'
 	},
 	'tiled tiledFlowerOfLifePattern-0': {
-		paths: '1fb75c5276a41c8a',
+		paths: 'd4a77ca4294c55f9',
 		meta: '492a0cbff818b41d',
-		rest: '8a4837dce7bbdc0e'
+		rest: '2340caf91808bd01'
 	},
 	'tiled tiledSimpleHexPattern-0': {
 		paths: 'f77b5d1bb52718eb',

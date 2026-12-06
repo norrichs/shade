@@ -774,8 +774,9 @@ export type TiledPatternConfig = {
 		 */
 		endTermination?: EndTermination;
 		/**
-		 * Flower of Life. When true, a straight line closes the band's start and
-		 * end edges. Absent is false.
+		 * Flower of Life. When true, both band ends are trimmed to a straight line
+		 * through their end lenses; otherwise the ends are whole lenses. Absent is
+		 * false. (Flower of Life reads an absent `keepPartnerSeam` as true.)
 		 */
 		endCaps?: boolean;
 		/**

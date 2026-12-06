@@ -169,15 +169,16 @@ export const patterns: { [key: string]: PatternGenerator } = {
 	},
 	'tiledFlowerOfLifePattern-0': {
 		subunitCount: FLOWER_OF_LIFE_SUBUNIT_COUNT,
-		// The single-unit form is the preview (B and A stacked into one quad).
+		// Every quad is the same; the adjuster rebuilds the band's first and last quads.
 		getPattern: () => generateFlowerOfLifePreview(),
 		getSubunitPatterns: () => generateFlowerOfLifeSubunits(),
 		tagAnchor: { facetIndex: 0, quadEdge: { edge: 'ab', position: 'midPoint' } },
 		adjustAfterMapping: (
 			patternBand: PathSegment[][],
 			quadBand: Quadrilateral[],
-			tiledPatternConfig: TiledPatternConfig
-		) => adjustFlowerOfLifeAfterMapping(patternBand, quadBand, tiledPatternConfig)
+			tiledPatternConfig: TiledPatternConfig,
+			bandContext?: { leftPartnerBand?: number }
+		) => adjustFlowerOfLifeAfterMapping(patternBand, quadBand, tiledPatternConfig, bandContext)
 	},
 	'tiledGridPattern-0': {
 		getPattern: (
