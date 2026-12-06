@@ -1,15 +1,17 @@
 import { Vector3 } from 'three';
 import type {
 	ArcPathSegment,
+	BandCutPattern,
 	PathSegment,
 	Point,
 	Quadrilateral,
 	TiledPatternConfig
 } from '#lib/types.js';
-import { arcCenterParams, arcPointAt } from '#lib/patterns/arc.js';
+import { arcCenterParams, arcPointAt, sampleArc } from '#lib/patterns/arc.js';
 import { transformPatternByQuad } from '#lib/patterns/quadrilateral.js';
 import {
 	adjustFlowerOfLifeAfterMapping,
+	adjustFlowerOfLifeAfterTiling,
 	generateFlowerOfLifeSubunits,
 	generateFlowerOfLifeUnit
 } from '#lib/patterns/tiled-flower-of-life-pattern.js';
@@ -212,5 +214,82 @@ describe.each([1, 2, 3])('tiledFlowerOfLifePattern-0 tiling, %i columns', (colum
 		const copy = JSON.stringify(mapped);
 		adjustFlowerOfLifeAfterMapping(mapped, quads, config({ endCaps: true }), {});
 		expect(JSON.stringify(mapped)).toBe(copy);
+	});
+});
+
+/** Distance from `p` to the nearest point of a path's strokes (arcs sampled finely). */
+const distanceToPath = (p: Point, path: PathSegment[]) => {
+	let best = Infinity;
+	let cur: Point = { x: 0, y: 0 };
+	const toSegment = (a: Point, b: Point) => {
+		const dx = b.x - a.x;
+		const dy = b.y - a.y;
+		const t = Math.max(
+			0,
+			Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy || 1))
+		);
+		best = Math.min(best, Math.hypot(a.x + t * dx - p.x, a.y + t * dy - p.y));
+	};
+	for (const seg of path) {
+		if (seg[0] === 'M') cur = { x: seg[1], y: seg[2] };
+		else if (seg[0] === 'L') {
+			const next = { x: seg[1], y: seg[2] };
+			toSegment(cur, next);
+			cur = next;
+		} else if (seg[0] === 'A') {
+			let prev = cur;
+			for (const q of sampleArc(cur, seg as ArcPathSegment, 256)) {
+				toSegment(prev, q);
+				prev = q;
+			}
+			cur = { x: seg[6], y: seg[7] };
+		}
+	}
+	return best;
+};
+
+describe.each([1, 2, 3])('tiledFlowerOfLifePattern-0 label anchor, %i columns', (columns) => {
+	// A slightly irregular quad, so the check does not rely on a rectangle.
+	const quads: Quadrilateral[] = [
+		{
+			a: new Vector3(0, 0, 0),
+			b: new Vector3(columns * 20, 1, 0),
+			c: new Vector3(columns * 21, 36, 0),
+			d: new Vector3(-1, 34, 0)
+		},
+		{
+			a: new Vector3(-1, 34, 0),
+			b: new Vector3(columns * 21, 36, 0),
+			c: new Vector3(columns * 22, 70, 0),
+			d: new Vector3(-2, 69, 0)
+		}
+	];
+
+	it.each([false, true])('sits on a drawn stroke of the start cap (endCaps %s)', (endCaps) => {
+		const config: TiledPatternConfig = {
+			...base,
+			config: { ...base.config, columnCount: columns, endCaps }
+		};
+		const unit = generateFlowerOfLifeSubunits(columns)[0];
+		const paths = adjustFlowerOfLifeAfterMapping(
+			quads.map((q) => transformPatternByQuad(unit, q)),
+			quads,
+			config,
+			{}
+		);
+		const band = {
+			facets: paths.map((path, i) => ({ path, quad: quads[i] })),
+			tagAnchorPoint: { x: 0, y: 0 }
+		} as unknown as BandCutPattern;
+		const [adjusted] = adjustFlowerOfLifeAfterTiling([band], config);
+		const anchor = adjusted.tagAnchorPoint;
+		expect(distanceToPath(anchor, paths[0])).toBeLessThan(1e-3);
+		// Not on the bare start edge a–b: without caps it lies outside the quad.
+		const { a, b } = quads[0];
+		const side = (b.x - a.x) * (anchor.y - a.y) - (b.y - a.y) * (anchor.x - a.x);
+		if (endCaps) expect(Math.abs(side)).toBeLessThan(1e-6);
+		else expect(side).toBeLessThan(-1);
+		expect(adjusted.tagAnchorAutoAngle).toEqual(expect.any(Number));
+		expect(band.tagAnchorPoint).toEqual({ x: 0, y: 0 });
 	});
 });

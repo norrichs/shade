@@ -63,6 +63,9 @@ const variantsFor = (type: string): [string, TiledPatternConfig][] => {
 			withConfig(base, { endsMatched: true, skipEdges: 'all', rowCount: 2, columnCount: 2 })
 		]);
 	}
+	if (type === 'tiledFlowerOfLifePattern-0') {
+		variants.push(['endCaps, 2 columns', withConfig(base, { endCaps: true, columnCount: 2 })]);
+	}
 	if (type === 'tiledHexPattern-1') {
 		variants.push(['endsTrimmed, 2 rows', withConfig(base, { endsTrimmed: true, rowCount: 2 })]);
 	}
@@ -78,6 +81,7 @@ describe('guard: adjustAfterTiling never mutates its inputs', () => {
 			'tiledBoxPattern-0',
 			'tiledCarnationPattern-0',
 			'tiledCarnationPattern-1',
+			'tiledFlowerOfLifePattern-0',
 			'tiledHexPattern-1',
 			'tiledHexparquet2Pattern-0',
 			'tiledHexparquet2bPattern-0',

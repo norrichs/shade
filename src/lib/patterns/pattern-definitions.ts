@@ -53,6 +53,8 @@ import {
 import {
 	FLOWER_OF_LIFE_SUBUNIT_COUNT,
 	adjustFlowerOfLifeAfterMapping,
+	adjustFlowerOfLifeAfterTiling,
+	flowerOfLifeAnchorUnitPoint,
 	generateFlowerOfLifePreview,
 	generateFlowerOfLifeSubunits
 } from './tiled-flower-of-life-pattern';
@@ -172,13 +174,21 @@ export const patterns: { [key: string]: PatternGenerator } = {
 		// Every quad is the same; the adjuster rebuilds the band's first and last quads.
 		getPattern: (_rows: number, columns: number) => generateFlowerOfLifePreview(columns),
 		getSubunitPatterns: (columns: number) => generateFlowerOfLifeSubunits(columns),
-		tagAnchor: { facetIndex: 0, quadEdge: { edge: 'ab', position: 'midPoint' } },
+		// On the start cap arc, not the start/split edge; the tiling pass moves it
+		// onto the straight cap when `endCaps` is on.
+		tagAnchor: {
+			facetIndex: 0,
+			anchorUnitPoint: (_rows: number, columns: number) => flowerOfLifeAnchorUnitPoint(columns)
+		},
 		adjustAfterMapping: (
 			patternBand: PathSegment[][],
 			quadBand: Quadrilateral[],
 			tiledPatternConfig: TiledPatternConfig,
 			bandContext?: { leftPartnerBand?: number }
-		) => adjustFlowerOfLifeAfterMapping(patternBand, quadBand, tiledPatternConfig, bandContext)
+		) => adjustFlowerOfLifeAfterMapping(patternBand, quadBand, tiledPatternConfig, bandContext),
+		adjustAfterTiling: (bands: BandCutPattern[], tiledPatternConfig: TiledPatternConfig) =>
+			adjustFlowerOfLifeAfterTiling(bands, tiledPatternConfig),
+		adjustAfterTilingNeedsEndPartners: false
 	},
 	'tiledGridPattern-0': {
 		getPattern: (

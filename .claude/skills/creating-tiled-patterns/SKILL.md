@@ -24,7 +24,7 @@ Ask for whichever of these are missing, in one message:
 | B | The unit over its quads, alternating colours, **with a grid overlay**, plus the grid line positions in words (e.g. "6 columns; rows at 0, 2, 3, 6…") | Exact node coordinates, and the subunit boundaries |
 | C | Several units tiled across 3+ bands, with **one band's outline** drawn heavy and the quads shaded | The seam curve: what a band gives away and what it takes |
 | D | An edge band (open tube, e.g. surface projection): left edge, and right edge if it differs | Open-side outlines |
-| E | Band start/end close-ups, and split seams if they differ from ends | Caps, closures, trims |
+| E | Band start/end close-ups, and split seams if they differ from ends, with the label's attachment point marked | Caps, closures, trims, and where the tag anchors |
 
 ## 2. Brainstorm (AskUserQuestion, recommended option first)
 
@@ -44,10 +44,36 @@ Ask for whichever of these are missing, in one message:
 5. Choose the hook. `adjustAfterMapping` sees one band at a time (snaps within the band). `adjustAfterTiling` sees the whole tube and is needed for anything that reads a neighbour band. Ben's "post-mapping adjustment" for an outline that reaches into neighbours means `adjustAfterTiling`.
 6. Trace the outline from C as a polyline in grid coordinates, and tag each segment (`seamLeft`, `seamRight`, `giveRight`, `openLeft`, `pastStart`/`pastEnd`…). Gains are the partner's tagged segments, mapped through the partner's quad and `alignPrevBandPath`/`alignNextBandPath`.
 
+## Label anchor
+
+The band's tag outline hangs off `tagAnchorPoint`, and it must sit on a stroke
+the pattern actually draws at the band start: a node or the midpoint of a cap
+arc or line. It must never sit on the bare start edge. Quad edge `ab` of facet 0
+is the band start, and at a split it is the split line. That is pattern geometry
+only when the pattern itself draws a line along it. `quadEdge: { edge: 'ab' }`
+anchors on empty space, or inside a cap that bulges past the edge. Ben has had to
+report this for several patterns.
+
+1. Ask, or read from image E, which start-cap feature the label anchors on. If
+   nobody says, use the midpoint of the start cap: the middle column's cap arc
+   or line.
+2. If the point is fixed in facet 0's unit frame, use
+   `anchorUnitPoint: (rows, columns) => …`. Its y may be negative when the cap
+   bulges below the start edge.
+3. If the point depends on config or on the adjustment (end caps, end
+   termination, extensions), also set `tagAnchorPoint` and `tagAnchorAutoAngle`
+   (via `computeTiledLabelAngle`) per band in `adjustAfterTiling`, as SimpleHex,
+   Antalya and Flower of Life do. Band quads there can be frozen plain objects,
+   so map points with plain arithmetic, not `Vector3.clone`.
+4. Test it. Build facet 0 for every config that moves the cap, run the
+   adjusters, and assert the anchor is within ~1e-3 of a drawn stroke of facet
+   0's path (sample arcs) and not merely on edge `ab`. See the "label anchor"
+   test in `tiled-flower-of-life-pattern.test.ts`.
+
 ## 4. Registration checklist
 
 - Type id `tiled<Name>Pattern-0`, module `src/lib/patterns/tiled-<name>-pattern.ts`
-- `src/lib/patterns/pattern-definitions.ts`: the entry (`subunitCount`, `getSubunitPatterns`, `getPattern` = stacked preview, `tagAnchor` (`{ facetIndex: 0, quadEdge: { edge: 'ab', position: 'midPoint' } }`), `adjustAfterTiling`, `adjustAfterTilingNeedsEndPartners: false`)
+- `src/lib/patterns/pattern-definitions.ts`: the entry (`subunitCount`, `getSubunitPatterns`, `getPattern` = stacked preview, `tagAnchor` (see "Label anchor" below; never default to `quadEdge` `'ab'`), `adjustAfterTiling`, `adjustAfterTilingNeedsEndPartners: false`)
 - `src/lib/shades-config.ts`: the `tiledPatternConfigs` default (this also creates the picker tile)
 - `src/components/modal/editor/PatternView.svelte`: `SUBUNIT_PATTERN_TYPES`, if the pattern cycles subunits
 - `src/lib/types.ts`: the `keepPartnerSeam` doc, if the pattern uses it (`TiledPattern` is a plain `string`, not a union)
@@ -66,6 +92,7 @@ Ask for whichever of these are missing, in one message:
 - **E2E on real projection geometry:** the default edge curve gives 4 quads per band, so set `divisions: 3` for 3 subunits (see `hexparquet2-pattern-projections.e2e.test.ts`).
 - **Render and compare:** copy `render-bands.test.ts` (in this skill's directory) into `src/lib/patterns/__render__/`, run it per its header, convert the SVGs with `rsvg-convert`, Read the PNGs and compare them against C and D. Delete the copy.
 - `yarn run check`, lint, and the `src/lib/patterns` and `src/lib/cut-pattern` suites.
+- **Label anchor:** the anchor test passes, and in the render the tag outline meets the pattern at the start cap, at band starts and at split pieces alike.
 - Start the worktree dev server and give Ben the URL; he judges visually. Merge to `main` only when he says so.
 
 ## Common mistakes
@@ -78,3 +105,4 @@ Ask for whichever of these are missing, in one message:
 | Treating the two fixture test failures as regressions | They list every pattern; add the new entry |
 | Testing on the default projection | 4 quads per band; a 3-subunit pattern refuses every band |
 | Trusting passing tests alone | Render and compare against the screenshots first |
+| Copying `tagAnchor: { quadEdge: { edge: 'ab', … } }` from an existing entry | Edge `ab` is the start/split line, not pattern; anchor on a drawn start-cap stroke (see "Label anchor") |

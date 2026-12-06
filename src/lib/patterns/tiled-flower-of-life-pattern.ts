@@ -1,5 +1,12 @@
-import type { PathSegment, Quadrilateral, TiledPatternConfig } from '#lib/types.js';
+import type {
+	BandCutPattern,
+	PathSegment,
+	Point,
+	Quadrilateral,
+	TiledPatternConfig
+} from '#lib/types.js';
 import { transformPatternByQuad } from '#lib/patterns/quadrilateral.js';
+import { computeTiledLabelAngle } from '#lib/cut-pattern/compute-tiled-label-angle.js';
 
 /**
  * Flower of Life: circles of radius s centred on a triangular lattice of
@@ -131,8 +138,7 @@ export const generateFlowerOfLifeUnit = ({
 			['A', 1 / columns, 1 / QUAD_H, 0, 0, cross > 0 ? 1 : 0, ux1, uy1]
 		];
 	};
-	const lens = ([p, q]: Edge): PathSegment[] =>
-		commonNeighbours(p, q).flatMap((c) => arc(p, q, c));
+	const lens = ([p, q]: Edge): PathSegment[] => commonNeighbours(p, q).flatMap((c) => arc(p, q, c));
 
 	const path: PathSegment[] = [];
 	for (let column = 0; column < columns; column += 1) {
@@ -191,5 +197,46 @@ export const adjustFlowerOfLifeAfterMapping = (
 			generateFlowerOfLifeUnit({ columns: columnCount, start, end, endCaps, leftSeam }),
 			quadBand[i]
 		);
+	});
+};
+
+/**
+ * The label anchor in facet 0's unit frame: on the band-start cap, which is
+ * pattern geometry, never the bare start/split edge. Without end caps that is
+ * the midpoint of the middle column's start-lens outer arc, which bulges below
+ * the start edge to y = (h − 1) / 2h; with end caps it is the same x on the
+ * straight cap line. (With an even column count the exact middle is a lattice
+ * point between two lenses, so the lens just left of it is used.)
+ */
+export const flowerOfLifeAnchorUnitPoint = (columns: number, endCaps = false): Point => {
+	const n = columnsOf(columns);
+	const column = Math.floor((n - 1) / 2);
+	return { x: (column + 0.5) / n, y: endCaps ? 0 : (H - 1) / QUAD_H };
+};
+
+/**
+ * Re-anchors each band's label for the config (the registry anchor cannot read
+ * `endCaps`). Paths are untouched.
+ */
+export const adjustFlowerOfLifeAfterTiling = (
+	bands: BandCutPattern[],
+	tiledPatternConfig: TiledPatternConfig
+): BandCutPattern[] => {
+	const { columnCount, endCaps = false } = tiledPatternConfig.config;
+	const { x, y } = flowerOfLifeAnchorUnitPoint(columnCount ?? 1, endCaps);
+	return bands.map((band) => {
+		const quad = band.facets[0]?.quad as Quadrilateral | undefined;
+		if (!quad) return band;
+		// The quad map, in plain arithmetic: band quads may be frozen plain objects.
+		const { a, b, c, d } = quad;
+		const point = {
+			x: a.x + (b.x - a.x) * x + (d.x - a.x) * y + (c.x - b.x - d.x + a.x) * x * y,
+			y: a.y + (b.y - a.y) * x + (d.y - a.y) * y + (c.y - b.y - d.y + a.y) * x * y
+		};
+		return {
+			...band,
+			tagAnchorPoint: point,
+			tagAnchorAutoAngle: computeTiledLabelAngle(point, quad)
+		};
 	});
 };
