@@ -170,8 +170,8 @@ export const patterns: { [key: string]: PatternGenerator } = {
 	'tiledFlowerOfLifePattern-0': {
 		subunitCount: FLOWER_OF_LIFE_SUBUNIT_COUNT,
 		// Every quad is the same; the adjuster rebuilds the band's first and last quads.
-		getPattern: () => generateFlowerOfLifePreview(),
-		getSubunitPatterns: () => generateFlowerOfLifeSubunits(),
+		getPattern: (_rows: number, columns: number) => generateFlowerOfLifePreview(columns),
+		getSubunitPatterns: (columns: number) => generateFlowerOfLifeSubunits(columns),
 		tagAnchor: { facetIndex: 0, quadEdge: { edge: 'ab', position: 'midPoint' } },
 		adjustAfterMapping: (
 			patternBand: PathSegment[][],

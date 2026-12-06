@@ -16,8 +16,7 @@ import {
 import { tiledPatternConfigs } from '#lib/shades-config.js';
 
 const H = Math.sqrt(3) / 2;
-// An ideal quad in lattice units: 2 wide, 2 rows tall.
-const QW = 2;
+// An ideal quad in lattice units: `columns` wide, 2 rows tall.
 const QH = 2 * H;
 
 type Arc = { p0: Point; pm: Point; p1: Point; c: Point; r: number };
@@ -35,7 +34,7 @@ const centre = (a: Point, b: Point, c: Point): Point => {
 };
 
 /** Arcs and lines of a path, scaled from unit space into lattice units (s = 1). */
-const parse = (path: PathSegment[], scale = { x: QW, y: QH }) => {
+const parse = (path: PathSegment[], scale: { x: number; y: number }) => {
 	const arcs: Arc[] = [];
 	const lines: Line[] = [];
 	let cur: Point = { x: 0, y: 0 };
@@ -80,9 +79,12 @@ const withConfig = (config: Partial<TiledPatternConfig['config']>): TiledPattern
 	config: { ...base.config, ...config }
 });
 
-describe('tiledFlowerOfLifePattern-0 unit', () => {
+describe.each([1, 2, 3])('tiledFlowerOfLifePattern-0 unit, %i columns', (columns) => {
+	const QW = columns;
+	const gen = (opts: object = {}) => generateFlowerOfLifeUnit({ columns, ...opts });
+	const scale = { x: QW, y: QH };
 	it('is one subunit', () => {
-		expect(generateFlowerOfLifeSubunits()).toHaveLength(1);
+		expect(generateFlowerOfLifeSubunits(columns)).toHaveLength(1);
 	});
 
 	it.each([
@@ -93,7 +95,7 @@ describe('tiledFlowerOfLifePattern-0 unit', () => {
 		['capped end', { end: true, endCaps: true }],
 		['no seam', { leftSeam: false }]
 	])('%s: every arc is a minor 60° arc of a lattice circle between lattice points', (_n, opts) => {
-		const { arcs } = parse(generateFlowerOfLifeUnit(opts));
+		const { arcs } = parse(gen(opts), scale);
 		expect(arcs.length).toBeGreaterThan(0);
 		for (const a of arcs) {
 			expect(a.r).toBeCloseTo(1, 9);
@@ -108,13 +110,13 @@ describe('tiledFlowerOfLifePattern-0 unit', () => {
 		}
 	});
 
-	it('middle quad: 12 lenses plus the 2-arc left outline', () => {
-		expect(parse(generateFlowerOfLifeUnit()).arcs).toHaveLength(26);
-		expect(parse(generateFlowerOfLifeUnit({ leftSeam: false })).arcs).toHaveLength(24);
+	it('middle quad: 6 lenses per column plus the 2-arc left outline', () => {
+		expect(parse(gen(), scale).arcs).toHaveLength(12 * columns + 2);
+		expect(parse(gen({ leftSeam: false }), scale).arcs).toHaveLength(12 * columns);
 	});
 
 	it('the left side reaches the cusp at x = −½; the right outline stays inside the quad', () => {
-		const { arcs } = parse(generateFlowerOfLifeUnit());
+		const { arcs } = parse(gen(), scale);
 		const xs = arcs.flatMap((a) => [a.p0.x, a.p1.x, a.pm.x]);
 		expect(Math.min(...xs)).toBeCloseTo(-0.5, 9);
 		expect(Math.max(...xs)).toBeLessThanOrEqual(QW + 1e-9);
@@ -122,22 +124,25 @@ describe('tiledFlowerOfLifePattern-0 unit', () => {
 
 	it('band start adds the two bottom-edge lenses; capped, a straight line instead', () => {
 		const onBottom = (a: Arc) => Math.abs(a.p0.y) < 1e-9 && Math.abs(a.p1.y) < 1e-9;
-		expect(parse(generateFlowerOfLifeUnit()).arcs.filter(onBottom)).toHaveLength(0);
-		expect(parse(generateFlowerOfLifeUnit({ start: true })).arcs.filter(onBottom)).toHaveLength(4);
-		const capped = parse(generateFlowerOfLifeUnit({ start: true, endCaps: true }));
+		expect(parse(gen(), scale).arcs.filter(onBottom)).toHaveLength(0);
+		expect(parse(gen({ start: true }), scale).arcs.filter(onBottom)).toHaveLength(2 * columns);
+		const capped = parse(gen({ start: true, endCaps: true }), scale);
 		expect(capped.arcs.filter(onBottom)).toHaveLength(0);
 		expect(capped.lines).toEqual([{ p0: { x: 0, y: 0 }, p1: { x: QW, y: 0 } }]);
 	});
 
 	it('a capped end keeps nothing above the end line', () => {
-		const { arcs, lines } = parse(generateFlowerOfLifeUnit({ end: true, endCaps: true }));
+		const { arcs, lines } = parse(gen({ end: true, endCaps: true }), scale);
 		for (const a of arcs) expect(a.pm.y).toBeLessThanOrEqual(QH + 1e-9);
 		expect(lines).toHaveLength(1);
 		expect(lines[0].p0.y).toBeCloseTo(QH, 9);
 	});
 });
 
-describe('tiledFlowerOfLifePattern-0 tiling', () => {
+describe.each([1, 2, 3])('tiledFlowerOfLifePattern-0 tiling, %i columns', (columns) => {
+	const QW = columns;
+	const config = (c: Partial<TiledPatternConfig['config']> = {}) =>
+		withConfig({ columnCount: columns, ...c });
 	const BANDS = 3;
 	const QUADS = 4;
 	const WRAP = BANDS * QW;
@@ -150,7 +155,7 @@ describe('tiledFlowerOfLifePattern-0 tiling', () => {
 	const tile = (config: TiledPatternConfig, hasLeftPartner: boolean) =>
 		Array.from({ length: BANDS }, (_, b) => {
 			const quads = Array.from({ length: QUADS }, (_, i) => quad(b, i));
-			const unit = generateFlowerOfLifeSubunits()[0];
+			const unit = generateFlowerOfLifeSubunits(columns)[0];
 			const mapped = quads.map((q) => transformPatternByQuad(unit, q));
 			return adjustFlowerOfLifeAfterMapping(mapped, quads, config, {
 				leftPartnerBand: hasLeftPartner ? (b + BANDS - 1) % BANDS : undefined
@@ -163,7 +168,7 @@ describe('tiledFlowerOfLifePattern-0 tiling', () => {
 			.map((a) => arcKey(a.p0, a.p1, a.c, WRAP));
 
 	it('with the seam drawn once, a wrapping tube draws every lens arc exactly once', () => {
-		const keys = keysOf(tile(withConfig({ keepPartnerSeam: false }), true));
+		const keys = keysOf(tile(config({ keepPartnerSeam: false }), true));
 		expect(new Set(keys).size).toBe(keys.length);
 
 		// Every lattice edge from the band start line to the end line, both arcs.
@@ -190,22 +195,22 @@ describe('tiledFlowerOfLifePattern-0 tiling', () => {
 	});
 
 	it('with keepPartnerSeam (default), each band also draws its left outline', () => {
-		const once = keysOf(tile(withConfig({ keepPartnerSeam: false }), true)).length;
-		expect(keysOf(tile(base, true)).length - once).toBe(BANDS * QUADS * 2);
+		const once = keysOf(tile(config({ keepPartnerSeam: false }), true)).length;
+		expect(keysOf(tile(config(), true)).length - once).toBe(BANDS * QUADS * 2);
 	});
 
 	it('a band with no left partner keeps its left outline even when the seam is dropped', () => {
-		const once = keysOf(tile(withConfig({ keepPartnerSeam: false }), true)).length;
-		const open = keysOf(tile(withConfig({ keepPartnerSeam: false }), false)).length;
+		const once = keysOf(tile(config({ keepPartnerSeam: false }), true)).length;
+		const open = keysOf(tile(config({ keepPartnerSeam: false }), false)).length;
 		expect(open - once).toBe(BANDS * QUADS * 2);
 	});
 
 	it('the adjuster does not mutate its input', () => {
 		const quads = [quad(0, 0), quad(0, 1)];
-		const unit = generateFlowerOfLifeSubunits()[0];
+		const unit = generateFlowerOfLifeSubunits(columns)[0];
 		const mapped = quads.map((q) => transformPatternByQuad(unit, q));
 		const copy = JSON.stringify(mapped);
-		adjustFlowerOfLifeAfterMapping(mapped, quads, withConfig({ endCaps: true }), {});
+		adjustFlowerOfLifeAfterMapping(mapped, quads, config({ endCaps: true }), {});
 		expect(JSON.stringify(mapped)).toBe(copy);
 	});
 });
