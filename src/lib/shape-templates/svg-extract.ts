@@ -213,10 +213,25 @@ const viewBoxMatrix = (root: Element): Matrix2D => {
 const MAX_USE_DEPTH = 8;
 const MAX_PATHS = 5000;
 
+/**
+ * Child elements, via `childNodes` rather than `children`: only core DOM calls
+ * are used, so tests can run on a plain XML parser (`@xmldom/xmldom`). jsdom
+ * can't be installed here — paper-core finds it and demands a canvas.
+ */
+const elementChildren = (el: Element): Element[] =>
+	Array.from(el.childNodes).filter((node): node is Element => node.nodeType === 1);
+
+const NOT_XML = "This SVG file couldn't be read: it isn't well-formed XML.";
+
 export const extractSvgPaths = (text: string, parser?: DOMParser): RawSvgPath[] => {
-	const doc = (parser ?? new DOMParser()).parseFromString(text, 'image/svg+xml');
-	if (doc.getElementsByTagName('parsererror').length > 0) {
-		throw new TemplateParseError("This SVG file couldn't be read: it isn't well-formed XML.");
+	let doc: Document;
+	try {
+		doc = (parser ?? new DOMParser()).parseFromString(text, 'image/svg+xml');
+	} catch {
+		throw new TemplateParseError(NOT_XML);
+	}
+	if (!doc || doc.getElementsByTagName('parsererror').length > 0) {
+		throw new TemplateParseError(NOT_XML);
 	}
 	const root = doc.documentElement;
 	if (!root || root.localName !== 'svg') {
@@ -224,10 +239,12 @@ export const extractSvgPaths = (text: string, parser?: DOMParser): RawSvgPath[] 
 	}
 
 	const byId = new Map<string, Element>();
-	for (const el of Array.from(doc.querySelectorAll('[id]'))) {
+	const index = (el: Element) => {
 		const id = el.getAttribute('id');
 		if (id && !byId.has(id)) byId.set(id, el);
-	}
+		elementChildren(el).forEach(index);
+	};
+	index(root);
 
 	const paths: RawSvgPath[] = [];
 	const usedIds = new Set<string>();
@@ -258,20 +275,20 @@ export const extractSvgPaths = (text: string, parser?: DOMParser): RawSvgPath[] 
 			const placed = multiply(matrix, [1, 0, 0, 1, num(el, 'x'), num(el, 'y')]);
 			const stack = [...useStack, ref];
 			if (target.localName.toLowerCase() === 'symbol') {
-				for (const child of Array.from(target.children)) visit(child, placed, stack);
+				for (const child of elementChildren(target)) visit(child, placed, stack);
 			} else {
 				visit(target, placed, stack);
 			}
 			return;
 		}
 		if (CONTAINERS.has(name) && !REFERENCE_ONLY.has(name)) {
-			for (const child of Array.from(el.children)) visit(child, matrix, useStack);
+			for (const child of elementChildren(el)) visit(child, matrix, useStack);
 		}
 		// Everything else (script, style, image, foreignObject, text, defs…) is skipped.
 	};
 
 	const rootMatrix = viewBoxMatrix(root);
-	for (const child of Array.from(root.children)) visit(child, rootMatrix, []);
+	for (const child of elementChildren(root)) visit(child, rootMatrix, []);
 
 	if (paths.length === 0) {
 		throw new TemplateParseError(

@@ -1,12 +1,16 @@
-/** @jest-environment jsdom */
 import { describe, it, expect } from '@jest/globals';
+import { DOMParser as XmlDomParser } from '@xmldom/xmldom';
 import {
-	extractSvgPaths,
+	extractSvgPaths as extractWithParser,
 	multiply,
 	parseTransform,
 	TemplateParseError,
 	type Matrix2D
 } from '../svg-extract';
+
+// Node has no DOMParser; xmldom stands in for the browser's.
+const extractSvgPaths = (text: string) =>
+	extractWithParser(text, new XmlDomParser() as unknown as DOMParser);
 
 const svg = (body: string, attrs = '') =>
 	`<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" ${attrs}>${body}</svg>`;
