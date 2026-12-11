@@ -4,6 +4,7 @@
 	import { getPointClass, type PathEditorCanvas, type PathEditorConfig } from './path-editor';
 	import type { PointConfig2 } from '#lib/types.js';
 	import { transparentDragImage } from '#lib/drag-image.js';
+	import { displayToScreen, type PathEditorView } from './path-editor-view';
 </script>
 
 <script lang="ts">
@@ -16,7 +17,8 @@
 		handleDragEnd,
 		handleDoubleClick,
 		handleDrag,
-		pointType = undefined
+		pointType = undefined,
+		view = undefined
 	}: {
 		config: PathEditorConfig;
 		canv: PathEditorCanvas;
@@ -28,27 +30,49 @@
 		handleDrag: (x: number, y: number) => void;
 		/** 'angled' or 'smooth' joints get distinct styling so the state is visible. */
 		pointType?: 'smooth' | 'angled';
+		/**
+		 * Zoomable editors place the point through the current view and leave drags
+		 * unclamped (only the editor's limits constrain it). Without a view the
+		 * point uses the fixed canvas and its min/max clamp (SegmentPathEditor).
+		 */
+		view?: PathEditorView;
 	} = $props();
+
+	let screen = $derived(
+		view
+			? displayToScreen(view, point)
+			: {
+					x: (-canv.minX - config.gutter + point.x) / canv.scale,
+					y: (-canv.minY - config.gutter + point.y) / canv.scale
+				}
+	);
+	let dragOptions = $derived(
+		view
+			? {
+					onDragStart: { x: point.x / view.pxScale, y: point.y / view.pxScale },
+					Dummy: transparentDragImage(),
+					onDragMove: handleDrag
+				}
+			: {
+					onDragStart: { x: point.x / canv.scale, y: point.y / canv.scale },
+					Dummy: transparentDragImage(),
+					onDragMove: handleDrag,
+					minX: canv.minX / canv.scale,
+					minY: canv.minY / canv.scale,
+					maxX: canv.maxX / canv.scale,
+					maxY: canv.maxY / canv.scale
+				}
+	);
 </script>
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div
 	class={`point ${getPointClass(curveIndex, pointIndex)}`}
 	class:angled={pointType === 'angled'}
-	style={`left:${(-canv.minX - config.gutter + point.x) / canv.scale}px; top:${
-		(-canv.minY - config.gutter + point.y) / canv.scale
-	}px`}
+	style={`left:${screen.x}px; top:${screen.y}px`}
 	ondragend={handleDragEnd}
 	ondblclick={handleDoubleClick}
-	use:asDraggable={{
-		onDragStart: { x: point.x / canv.scale, y: point.y / canv.scale },
-		Dummy: transparentDragImage(),
-		onDragMove: handleDrag,
-		minX: canv.minX / canv.scale,
-		minY: canv.minY / canv.scale,
-		maxX: canv.maxX / canv.scale,
-		maxY: canv.maxY / canv.scale
-	}}
+	use:asDraggable={dragOptions}
 ></div>
 
 <style>

@@ -1,26 +1,26 @@
 <script lang="ts">
 	import type { BezierConfig } from '#lib/types.js';
-	import { addControlPoint, type PathEditorCanvas } from './path-editor';
+	import { addControlPoint } from './path-editor';
 
 	let {
 		curveDef,
 		onChangeCurveDef,
-		id = undefined,
-		canv
+		id = undefined
 	}: {
 		curveDef: BezierConfig[];
 		onChangeCurveDef: (curveDef: BezierConfig[]) => void;
 		id?: string | undefined;
-		canv: PathEditorCanvas;
 	} = $props();
 
 	let hover = $state(false);
 
+	/** Maps the click through the SVG's own transform, so it's right at any zoom. */
 	const handleCurveOnClick = (event: MouseEvent) => {
-		const x = canv.viewBoxData.left + event.offsetX;
-		const y = canv.viewBoxData.top + event.offsetY;
-		const newCurveDef = addControlPoint(curveDef, x, y);
-		onChangeCurveDef(newCurveDef);
+		const target = event.currentTarget as SVGGraphicsElement;
+		const matrix = target.getScreenCTM();
+		if (!matrix) return;
+		const { x, y } = new DOMPoint(event.clientX, event.clientY).matrixTransform(matrix.inverse());
+		onChangeCurveDef(addControlPoint(curveDef, x, y));
 	};
 
 	const getPathString = (curveDef: BezierConfig[]) => {
@@ -40,13 +40,13 @@
 	<path
 		class="hover-path"
 		d={pathString}
-		stroke-width={10 * canv.scale}
+		stroke-width={10}
 		stroke="transparent"
 		onclick={handleCurveOnClick}
 		onmouseenter={() => (hover = true)}
 		onmouseleave={() => (hover = false)}
 	/>
-	<path {id} d={pathString} stroke-width={1 * canv.scale} stroke="black" />
+	<path {id} d={pathString} stroke-width={1} stroke="black" />
 </g>
 
 <style>

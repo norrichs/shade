@@ -2,21 +2,19 @@
 	import type { BezierConfig } from '#lib/types.js';
 	import PointInput from './PointInput.svelte';
 	import type { PointInputMode } from './path-editor-ui-store';
-	import type { PathEditorCanvas, PathEditorConfig } from './path-editor';
+	import type { PathEditorView } from './path-editor-view';
 
 	let {
 		curveDef,
 		displayCurveDef,
-		canv,
-		config,
+		view,
 		mode,
 		onChangeMode,
 		onChangePoint
 	}: {
 		curveDef: BezierConfig[];
 		displayCurveDef: BezierConfig[];
-		canv: PathEditorCanvas;
-		config: PathEditorConfig;
+		view: PathEditorView;
 		mode: PointInputMode;
 		onChangeMode: (mode: PointInputMode) => void;
 		onChangePoint: (x: number, y: number, curveIndex: number, pointIndex: number) => void;
@@ -44,8 +42,7 @@
 				<PointInput
 					{point}
 					displayPoint={displayCurveDef[curveIndex].points[pointIndex]}
-					{canv}
-					{config}
+					{view}
 					inline={mode === 'inline'}
 					label={`${curveIndex}.${names[pointIndex]}`}
 					onChange={(x, y) => onChangePoint(x, y, curveIndex, pointIndex)}

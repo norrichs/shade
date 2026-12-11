@@ -126,6 +126,7 @@
 								commit();
 							}}
 							limits={[endPointsZeroX, endPointsInRange, neighborPointMatch]}
+							editorId={`projection-cross-section-${label.toLowerCase().replace(/\s+/g, '-')}`}
 						>
 							<rect x="0" y="0" width="1" height="1" fill="rgba(0,0,0,0.1)" />
 						</PathEditor>
