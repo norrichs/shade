@@ -353,6 +353,11 @@
 	};
 </script>
 
+<!-- The x = 0 axis, drawn across whatever part of the canvas is in view. -->
+{#snippet axisLine(view: PathEditorOverlayContext['view'])}
+	<line x1="0" y1={view.top} x2="0" y2={view.top + view.height} stroke="black" stroke-width="0.5" />
+{/snippet}
+
 <Editor>
 	<section>
 		<header>Silhouette</header>
@@ -367,7 +372,7 @@
 		<Container direction="row">
 			<Container direction="column">
 				{#if $silhouetteTab === 'silhouette' && silhouetteConfig}
-					{#snippet silhouetteOverlay({ curveDef, canv }: PathEditorOverlayContext)}
+					{#snippet silhouetteOverlay({ curveDef, canv, view }: PathEditorOverlayContext)}
 						<path d={fillPathToAxis(curveDef)} fill="rgba(255,0,0,0.35)" stroke="none" />
 						<path
 							d={fillPathToAxis(mirrorCurvesAcrossY(curveDef))}
@@ -375,22 +380,22 @@
 							stroke="none"
 						/>
 						{#each sampledPoints(canv) as point, pointIdx (pointIdx)}
-							<circle cx={point.x} cy={point.y} r={2 * canv.scale} fill="rgba(0,0,0,0.5)" />
+							<circle cx={point.x} cy={point.y} r={2 * view.pxScale} fill="rgba(0,0,0,0.5)" />
 						{/each}
 						{#each markerPoints(canv) as marker (marker.label)}
 							{@const color = marker.invalid ? '#c00' : '#06c'}
 							<circle
 								cx={marker.point.x}
 								cy={marker.point.y}
-								r={(marker.isPrimary ? 6 : 4.5) * canv.scale}
+								r={(marker.isPrimary ? 6 : 4.5) * view.pxScale}
 								fill={marker.isPrimary ? color : 'rgba(255,255,255,0.7)'}
 								stroke={color}
-								stroke-width={(marker.isPrimary ? 2 : 1.5) * canv.scale}
+								stroke-width={marker.isPrimary ? 2 : 1.5}
 							/>
 							<text
-								x={marker.point.x + 8 * canv.scale}
-								y={marker.point.y - 8 * canv.scale}
-								font-size={12 * canv.scale}
+								x={marker.point.x + 8 * view.pxScale}
+								y={marker.point.y - 8 * view.pxScale}
+								font-size={12 * view.pxScale}
 								font-weight={marker.isPrimary ? 'bold' : 'normal'}
 								fill={color}>{marker.label}</text
 							>
@@ -410,21 +415,23 @@
 						overlay={silhouetteOverlay}
 						closed={silhouetteConfig.loopEnds ?? false}
 					>
-						<line x1="0" y1="-100" x2="0" y2="100" stroke="black" stroke-width="0.25" />
-						<!-- Silhouette x below this is a narrow span: see NarrowRegionConfig -->
-						{#if narrowWidth}
-							{#each [narrowWidth, -narrowWidth] as x (x)}
-								<line
-									x1={x}
-									y1="-1000"
-									x2={x}
-									y2="1000"
-									stroke="rgba(0,120,0,0.6)"
-									stroke-width="0.5"
-									stroke-dasharray="4 4"
-								/>
-							{/each}
-						{/if}
+						{#snippet children({ view }: PathEditorOverlayContext)}
+							{@render axisLine(view)}
+							<!-- Silhouette x below this is a narrow span: see NarrowRegionConfig -->
+							{#if narrowWidth}
+								{#each [narrowWidth, -narrowWidth] as x (x)}
+									<line
+										x1={x}
+										y1={view.top}
+										x2={x}
+										y2={view.top + view.height}
+										stroke="rgba(0,120,0,0.6)"
+										stroke-width="1"
+										stroke-dasharray="3 3"
+									/>
+								{/each}
+							{/if}
+						{/snippet}
 					</PathEditor>
 				{:else if $silhouetteTab === 'depth' && depthCurveConfig}
 					<PathEditor
@@ -439,17 +446,19 @@
 						showPointInputsToggle
 						editorId="depth"
 					>
-						<line x1="0" y1="-100" x2="0" y2="100" stroke="black" stroke-width="0.25" />
-						<!-- x = baseline means depth 1: the level's own cross-section, unmodified -->
-						<line
-							x1={depthCurveConfig.depthCurveBaseline}
-							y1="-100"
-							x2={depthCurveConfig.depthCurveBaseline}
-							y2="100"
-							stroke="rgba(0,0,200,0.5)"
-							stroke-width="0.5"
-							stroke-dasharray="4 4"
-						/>
+						{#snippet children({ view }: PathEditorOverlayContext)}
+							{@render axisLine(view)}
+							<!-- x = baseline means depth 1: the level's own cross-section, unmodified -->
+							<line
+								x1={depthCurveConfig.depthCurveBaseline}
+								y1={view.top}
+								x2={depthCurveConfig.depthCurveBaseline}
+								y2={view.top + view.height}
+								stroke="rgba(0,0,200,0.5)"
+								stroke-width="1"
+								stroke-dasharray="3 3"
+							/>
+						{/snippet}
 					</PathEditor>
 				{:else if $silhouetteTab === 'spine' && spineConfig}
 					{#snippet spineOverlay(context: PathEditorOverlayContext)}
@@ -461,16 +470,11 @@
 								x2={line.b.x}
 								y2={line.b.y}
 								stroke="rgba(0,0,0,0.5)"
-								stroke-width={context.canv.scale}
+								stroke-width={1}
 							/>
 						{/each}
 						{#each drawing.violations as polyline, violationIdx (violationIdx)}
-							<polyline
-								points={polyline}
-								fill="none"
-								stroke={RED}
-								stroke-width={4 * context.canv.scale}
-							/>
+							<polyline points={polyline} fill="none" stroke={RED} stroke-width={4} />
 						{/each}
 					{/snippet}
 					<PathEditor
@@ -487,7 +491,9 @@
 						guard={spineCurveGuard}
 						appendCurve={appendTangentCurve}
 					>
-						<line x1="0" y1="-100" x2="0" y2="100" stroke="black" stroke-width="0.25" />
+						{#snippet children({ view }: PathEditorOverlayContext)}
+							{@render axisLine(view)}
+						{/snippet}
 					</PathEditor>
 				{/if}
 			</Container>

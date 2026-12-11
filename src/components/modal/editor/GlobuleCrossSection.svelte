@@ -389,7 +389,7 @@
 		<Container direction="row">
 			<Container direction="column">
 				{#if shapeConfig}
-					{#snippet shapeOverlay({ modelCurveDef, toDisplay, canv }: PathEditorOverlayContext)}
+					{#snippet shapeOverlay({ modelCurveDef, toDisplay }: PathEditorOverlayContext)}
 						<path
 							d={pathFromCurves(
 								toDisplay(
@@ -401,7 +401,7 @@
 							)}
 							fill="rgba(255,90,0,0.35)"
 							stroke="rgba(0,0,0,0.4)"
-							stroke-width={0.5 * canv.scale}
+							stroke-width={0.5}
 						/>
 					{/snippet}
 					<PathEditor
@@ -417,7 +417,7 @@
 						editorId="globule-cross-section"
 						overlay={isRadial ? shapeOverlay : undefined}
 					>
-						<circle cx="0" cy="0" r="3" stroke="black" stroke-width="0.25" fill="none" />
+						<circle cx="0" cy="0" r="3" stroke="black" stroke-width="0.5" fill="none" />
 					</PathEditor>
 				{/if}
 			</Container>
@@ -529,7 +529,7 @@
 									height="1"
 									fill="none"
 									stroke="rgba(0,0,0,0.3)"
-									stroke-width="0.004"
+									stroke-width="0.5"
 								/>
 								<line
 									x1="0"
@@ -537,8 +537,8 @@
 									x2="1"
 									y2="0"
 									stroke="rgba(0,0,0,0.25)"
-									stroke-width="0.004"
-									stroke-dasharray="0.02 0.02"
+									stroke-width="0.5"
+									stroke-dasharray="3 3"
 								/>
 							</PathEditor>
 							<p class="gcs-note">

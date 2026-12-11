@@ -4,7 +4,7 @@
 </script>
 
 <script lang="ts">
-	import { untrack, type Snippet } from 'svelte';
+	import type { Snippet } from 'svelte';
 	import { deepClone } from '#lib/deep-clone.js';
 	import type { BezierConfig, PointConfig2 } from '#lib/types.js';
 	import Button from '../../design-system/Button.svelte';
@@ -30,9 +30,24 @@
 	import {
 		defaultPathEditorUiState,
 		pathEditorUiStore,
+		resetPathEditorView,
 		setPathEditorUiState,
 		type PointInputMode
 	} from './path-editor-ui-store';
+	import {
+		ZOOM_STEP,
+		defaultViewState,
+		fitViewState,
+		panByPx,
+		resizeTo,
+		resolveView,
+		viewBoxString,
+		zoomAt,
+		type PathEditorView,
+		type PathEditorViewState
+	} from './path-editor-view';
+	import { viewportGestures } from './path-editor-gestures';
+	import ViewControls from './ViewControls.svelte';
 	import DirectionLines from './DirectionLines.svelte';
 	import DraggablePoint from './DraggablePoint.svelte';
 
@@ -44,12 +59,20 @@
 	 * compose (rotation, reflection, radial repetition), because display space may
 	 * be mirrored and mirroring reverses the direction of rotation. Convert the
 	 * result back with `toDisplay` before emitting it as a path.
+	 *
+	 * `canv` is the fixed model frame and never moves with zoom or pan (derive the
+	 * flipY axis from it). `view` is what's on screen now: the visible region in
+	 * display space and `pxScale`, display units per screen pixel. Size marks that
+	 * should stay a constant pixel size as `N * view.pxScale`. Strokes need no
+	 * scaling: the editor's SVG draws every stroke non-scaling, so stroke widths
+	 * are screen pixels.
 	 */
 	export type PathEditorOverlayContext = {
 		curveDef: BezierConfig[];
 		modelCurveDef: BezierConfig[];
 		toDisplay: (curves: BezierConfig[]) => BezierConfig[];
 		canv: PathEditorCanvas;
+		view: PathEditorView;
 		config: PathEditorConfig;
 	};
 
@@ -78,7 +101,7 @@
 		enablePointTypeToggle = false,
 		showPointInputsToggle = false,
 		pointInputMode = 'inline',
-		editorId = undefined,
+		editorId,
 		overlay = undefined,
 		overlayAbove = undefined,
 		closed = false
@@ -93,7 +116,8 @@
 		 * boundary) and drops toolbar edits that make the curve worse.
 		 */
 		guard?: CurveGuard;
-		children?: Snippet;
+		/** Rendered above the curve, inside the SVG; gets the same context as overlays. */
+		children?: Snippet<[PathEditorOverlayContext]>;
 		/**
 		 * Render with y increasing upward, the convention the curve configs were
 		 * authored in: a silhouette's y becomes the model's z (`generate-level.ts`),
@@ -114,11 +138,12 @@
 		/** Starting layout for the numeric inputs; the user can switch it. */
 		pointInputMode?: PointInputMode;
 		/**
-		 * Keys this editor's UI state in a module-level store. Floater remounts its
-		 * panel content on every close, so without an id the "show point inputs"
-		 * toggle resets each time the panel is reopened.
+		 * Keys this editor's UI state (zoom, pan, size, point inputs) in a
+		 * module-level store persisted to localStorage. Floater remounts its panel
+		 * content on every close, so the state can't live in the component. Must be
+		 * stable across reloads and unique per editor.
 		 */
-		editorId?: string;
+		editorId: string;
 		overlay?: Snippet<[PathEditorOverlayContext]>;
 		overlayAbove?: Snippet<[PathEditorOverlayContext]>;
 		/**
@@ -242,8 +267,8 @@
 	const handleDrag = (newX: number, newY: number, curveIndex: number, pointIndex: number) => {
 		const displayPoint = {
 			type: 'PointConfig2',
-			x: newX * canv.scale,
-			y: newY * canv.scale
+			x: newX * view.pxScale,
+			y: newY * view.pxScale
 		} as PointConfig2;
 		// Limits operate on stored data, so convert before applying them.
 		commitPoint(flipY ? reflectPoint(displayPoint) : displayPoint, curveIndex, pointIndex);
@@ -264,20 +289,75 @@
 		handleUpdateCurveDef(toggled);
 	};
 
-	// Unkeyed editors keep their toggle local and never write to the shared store.
-	// The prop only seeds the local toggle; later prop changes don't reset it.
-	let localUi = $state({
-		...defaultPathEditorUiState(),
-		pointInputMode: untrack(() => pointInputMode)
-	});
 	let ui = $derived(
-		editorId
-			? ($pathEditorUiStore[editorId] ?? { ...defaultPathEditorUiState(), pointInputMode })
-			: localUi
+		$pathEditorUiStore[editorId] ?? { ...defaultPathEditorUiState(), pointInputMode }
 	);
-	const updateUi = (patch: Partial<typeof localUi>) => {
-		if (editorId) setPathEditorUiState(editorId, patch);
-		else localUi = { ...localUi, ...patch };
+	const updateUi = (patch: Parameters<typeof setPathEditorUiState>[1]) =>
+		setPathEditorUiState(editorId, patch);
+
+	// Zoom, pan and size are view state only: nothing here touches a curve or limit.
+	let viewState = $derived(ui.view ?? defaultViewState(config));
+	let view = $derived(resolveView(config, viewState));
+	const setView = (next: PathEditorViewState) => updateUi({ view: next });
+	const zoomAboutCentre = (factor: number) =>
+		setView(
+			zoomAt(config, viewState, factor, {
+				x: viewState.size.width / 2,
+				y: viewState.size.height / 2
+			})
+		);
+
+	let panMode = $state(false);
+	const gestures = {
+		onZoomAt: (factor: number, screen: { x: number; y: number }) =>
+			setView(zoomAt(config, viewState, factor, screen)),
+		onPanBy: (dx: number, dy: number) => setView(panByPx(config, viewState, dx, dy)),
+		onPanModeChange: (panning: boolean) => (panMode = panning)
+	};
+
+	// The floater is pinned top-right, so the editor grows leftward: the grip sits
+	// bottom-left, where it stays under the cursor.
+	let viewportEl: HTMLDivElement | undefined = $state();
+	let resizing: {
+		pointerId: number;
+		x: number;
+		y: number;
+		size: { width: number; height: number };
+		max: { width: number; height: number };
+	} | null = null;
+	const onGripDown = (event: PointerEvent) => {
+		if (event.button !== 0 || !viewportEl) return;
+		event.preventDefault();
+		event.stopPropagation();
+		(event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+		const rect = viewportEl.getBoundingClientRect();
+		resizing = {
+			pointerId: event.pointerId,
+			x: event.clientX,
+			y: event.clientY,
+			size: { ...viewState.size },
+			// Keep the whole editor on screen.
+			max: {
+				width: viewState.size.width + rect.left - 8,
+				height: window.innerHeight - rect.top - 8
+			}
+		};
+	};
+	const onGripMove = (event: PointerEvent) => {
+		if (!resizing || event.pointerId !== resizing.pointerId) return;
+		setView(
+			resizeTo(
+				viewState,
+				{
+					width: resizing.size.width + (resizing.x - event.clientX),
+					height: resizing.size.height + (event.clientY - resizing.y)
+				},
+				resizing.max
+			)
+		);
+	};
+	const onGripUp = (event: PointerEvent) => {
+		if (resizing?.pointerId === event.pointerId) resizing = null;
 	};
 
 	const step = $derived(curveStep ?? canv.viewBoxData.width / 10);
@@ -286,44 +366,70 @@
 		modelCurveDef: curveDef,
 		toDisplay: reflectCurves,
 		canv,
+		view,
 		config
 	} as PathEditorOverlayContext);
 </script>
 
 <div class="container">
-	<svg width={config.size.width} height={config.size.height} viewBox={canv.viewBox} class="canvas">
-		{@render overlay?.(overlayContext)}
-		<CurveDefPath
-			curveDef={displayCurveDef}
-			{canv}
-			onChangeCurveDef={handleUpdateDisplayCurveDef}
-		/>
-		<DirectionLines curveDef={displayCurveDef} canvScale={canv.scale} />
-		{@render overlayAbove?.(overlayContext)}
-		{@render children?.()}
-	</svg>
-	{#each displayCurveDef as curve, curveIndex (curveIndex)}
-		{#each curve.points as point, pointIndex (pointIndex)}
-			<DraggablePoint
-				{config}
-				{canv}
-				{curveIndex}
-				{pointIndex}
-				{point}
-				pointType={point.pointType}
-				{handleDragEnd}
-				handleDoubleClick={() => handleDoubleClick(curveIndex, pointIndex)}
-				handleDrag={(x, y) => handleDrag(x, y, curveIndex, pointIndex)}
-			/>
+	<div
+		class="viewport"
+		class:panning={panMode}
+		style={`width:${viewState.size.width}px; height:${viewState.size.height}px`}
+		bind:this={viewportEl}
+		use:viewportGestures={gestures}
+	>
+		<svg
+			width={viewState.size.width}
+			height={viewState.size.height}
+			viewBox={viewBoxString(view)}
+			preserveAspectRatio="none"
+			class="canvas"
+		>
+			{@render overlay?.(overlayContext)}
+			<CurveDefPath curveDef={displayCurveDef} onChangeCurveDef={handleUpdateDisplayCurveDef} />
+			<DirectionLines curveDef={displayCurveDef} />
+			{@render overlayAbove?.(overlayContext)}
+			{@render children?.(overlayContext)}
+		</svg>
+		{#each displayCurveDef as curve, curveIndex (curveIndex)}
+			{#each curve.points as point, pointIndex (pointIndex)}
+				<DraggablePoint
+					{config}
+					{canv}
+					{view}
+					{curveIndex}
+					{pointIndex}
+					{point}
+					pointType={point.pointType}
+					{handleDragEnd}
+					handleDoubleClick={() => handleDoubleClick(curveIndex, pointIndex)}
+					handleDrag={(x, y) => handleDrag(x, y, curveIndex, pointIndex)}
+				/>
+			{/each}
 		{/each}
-	{/each}
+		<ViewControls
+			onZoomIn={() => zoomAboutCentre(ZOOM_STEP)}
+			onZoomOut={() => zoomAboutCentre(1 / ZOOM_STEP)}
+			onFit={() => setView(fitViewState(config, viewState.size))}
+			onReset={() => resetPathEditorView(editorId)}
+		/>
+		<!-- svelte-ignore a11y_no_static_element_interactions -->
+		<div
+			class="resize-grip"
+			title="Drag to resize"
+			onpointerdown={onGripDown}
+			onpointermove={onGripMove}
+			onpointerup={onGripUp}
+			onpointercancel={onGripUp}
+		></div>
+	</div>
 
 	{#if showPointInputsToggle && ui.showPointInputs}
 		<PointInputs
 			{curveDef}
 			{displayCurveDef}
-			{canv}
-			{config}
+			{view}
 			mode={ui.pointInputMode}
 			onChangeMode={(pointInputMode) => updateUi({ pointInputMode })}
 			onChangePoint={handlePointInput}
@@ -361,7 +467,42 @@
 
 <style>
 	.canvas {
+		display: block;
 		background-color: beige;
+	}
+	/* Strokes stay a constant pixel width at any zoom, so every stroke-width
+	   inside the editor (curve, overlays, children) is in screen pixels. */
+	.canvas :global(*) {
+		vector-effect: non-scaling-stroke;
+	}
+	.viewport {
+		position: relative;
+		overflow: hidden;
+	}
+	.viewport.panning {
+		cursor: grab;
+	}
+	.viewport.panning :global(svg),
+	.viewport.panning :global(.point) {
+		pointer-events: none;
+	}
+	.resize-grip {
+		position: absolute;
+		left: 0;
+		bottom: 0;
+		width: 12px;
+		height: 12px;
+		cursor: nesw-resize;
+		background: linear-gradient(
+			45deg,
+			transparent 0 30%,
+			rgba(0, 0, 0, 0.35) 30% 38%,
+			transparent 38% 55%,
+			rgba(0, 0, 0, 0.35) 55% 63%,
+			transparent 63%
+		);
+		transform: scaleX(-1);
+		touch-action: none;
 	}
 
 	.container {

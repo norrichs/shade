@@ -154,6 +154,7 @@
 							superConfigStore.set(get(superConfigStore));
 						}}
 						limits={[endPointsLockedY, endPointsMatchedX, neighborPointMatch]}
+						editorId={`edge-curve-${edgeCurveIndex}`}
 					>
 						<rect x="0" y="0" width="1" height="1" fill="rgba(0,0,0,0.1)" />
 					</PathEditor>

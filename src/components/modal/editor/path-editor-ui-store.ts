@@ -12,12 +12,7 @@
  * `parsePersistedUiState` to validate them; they persist with the rest.
  */
 import { writable } from 'svelte/store';
-import {
-	MAX_ZOOM,
-	MIN_SIZE,
-	MIN_ZOOM,
-	type PathEditorViewState
-} from './path-editor-view';
+import { MAX_ZOOM, MIN_SIZE, MIN_ZOOM, type PathEditorViewState } from './path-editor-view';
 
 export type PointInputMode = 'inline' | 'outrigger';
 
@@ -128,7 +123,6 @@ export const resetPathEditorView = (editorId: string) => {
 	pathEditorUiStore.update((state) => {
 		const current = state[editorId];
 		if (!current?.view) return state;
-		const { view: _view, ...rest } = current;
-		return { ...state, [editorId]: rest };
+		return { ...state, [editorId]: { ...current, view: undefined } };
 	});
 };

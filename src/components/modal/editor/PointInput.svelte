@@ -1,12 +1,11 @@
 <script lang="ts">
 	import type { PointConfig2 } from '#lib/types.js';
-	import type { PathEditorCanvas, PathEditorConfig } from './path-editor';
+	import { displayToScreen, type PathEditorView } from './path-editor-view';
 
 	let {
 		point,
 		displayPoint,
-		canv,
-		config,
+		view,
 		inline = false,
 		label = undefined,
 		onChange
@@ -15,16 +14,23 @@
 		point: PointConfig2;
 		/** Rendered coordinates, used only to place the inputs over the canvas. */
 		displayPoint: PointConfig2;
-		canv: PathEditorCanvas;
-		config: PathEditorConfig;
+		/** The editor's current view; inline inputs sit on their point through it. */
+		view: PathEditorView;
 		inline?: boolean;
 		label?: string;
 		onChange: (x: number, y: number) => void;
 	} = $props();
 
-	// Same formula as DraggablePoint, so an inline input sits on its point.
-	let left = $derived((-canv.minX - config.gutter + displayPoint.x) / canv.scale);
-	let top = $derived((-canv.minY - config.gutter + displayPoint.y) / canv.scale);
+	// Same mapping as DraggablePoint, so an inline input sits on its point.
+	let screen = $derived(displayToScreen(view, displayPoint));
+	// Inline inputs for points panned out of the editor would float over other UI.
+	let offscreen = $derived(
+		inline &&
+			(screen.x < 0 ||
+				screen.y < 0 ||
+				screen.x > view.width / view.pxScale ||
+				screen.y > view.height / view.pxScale)
+	);
 
 	const commit = (event: Event, axis: 'x' | 'y') => {
 		const value = (event.currentTarget as HTMLInputElement).valueAsNumber;
@@ -33,11 +39,17 @@
 	};
 </script>
 
-<div class="point-input" class:inline style={inline ? `left:${left}px; top:${top}px` : ''}>
-	{#if label && !inline}<span class="label">{label}</span>{/if}
-	<input type="number" value={point.x} onchange={(event) => commit(event, 'x')} />
-	<input type="number" value={point.y} onchange={(event) => commit(event, 'y')} />
-</div>
+{#if !offscreen}
+	<div
+		class="point-input"
+		class:inline
+		style={inline ? `left:${screen.x}px; top:${screen.y}px` : ''}
+	>
+		{#if label && !inline}<span class="label">{label}</span>{/if}
+		<input type="number" value={point.x} onchange={(event) => commit(event, 'x')} />
+		<input type="number" value={point.y} onchange={(event) => commit(event, 'y')} />
+	</div>
+{/if}
 
 <style>
 	.point-input {

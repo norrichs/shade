@@ -70,7 +70,10 @@ export const fitViewState = (config: PathEditorConfig, size: Size): PathEditorVi
 	};
 };
 
-export const resolveView = (config: PathEditorConfig, state: PathEditorViewState): PathEditorView => {
+export const resolveView = (
+	config: PathEditorConfig,
+	state: PathEditorViewState
+): PathEditorView => {
 	const pxScale = baseScale(config) / state.zoom;
 	const width = state.size.width * pxScale;
 	const height = state.size.height * pxScale;
@@ -131,7 +134,11 @@ export const panByPx = (
 };
 
 /** New size, same centre and scale: a bigger editor shows more canvas. */
-export const resizeTo = (state: PathEditorViewState, size: Size, max: Size): PathEditorViewState => ({
+export const resizeTo = (
+	state: PathEditorViewState,
+	size: Size,
+	max: Size
+): PathEditorViewState => ({
 	...state,
 	size: {
 		width: Math.round(clamp(size.width, MIN_SIZE, Math.max(MIN_SIZE, max.width))),
