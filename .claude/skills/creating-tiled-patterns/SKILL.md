@@ -1,6 +1,6 @@
 ---
 name: creating-tiled-patterns
-description: Use when Ben asks for a new tiled cut pattern in Shades, or a variant of an existing one (Asanoha, HexParquet, HexParquet2, grid, carnation…), usually from a drawing or screenshots of a unit, its subunits, or the band outline it should produce.
+description: Use when Ben asks for a new tiled cut pattern in Shades, or a variant of an existing one (Asanoha, HexParquet, HexParquet2, grid, carnation…), usually from a drawing or screenshots of a unit, its subunits, or the band outline it should produce. Also use when a tiled pattern's tag/label outline anchors in the wrong place (e.g. on the split line instead of the pattern).
 ---
 
 # Creating tiled patterns
@@ -34,6 +34,7 @@ Ask for whichever of these are missing, in one message:
 - **Open right side:** mirror the open left side, or something else?
 - **Split seams:** treat them as band ends, or interlock like Asanoha?
 - **Columns:** with `columnCount > 1`, does the outline apply only at the band edges?
+- **Label anchor:** which start-cap stroke does the tag attach to? Recommend the midpoint of the middle column's start-cap arc or line (see "Label anchor"). Never accept edge `ab` by default: it is the split line.
 
 ## 3. Decode the geometry
 
@@ -52,7 +53,10 @@ arc or line. It must never sit on the bare start edge. Quad edge `ab` of facet 0
 is the band start, and at a split it is the split line. That is pattern geometry
 only when the pattern itself draws a line along it. `quadEdge: { edge: 'ab' }`
 anchors on empty space, or inside a cap that bulges past the edge. Ben has had to
-report this for several patterns.
+report this for several patterns, and each time it was fixed in that pattern
+only. When Ben reports a misplaced tag on one pattern, fix it here first, then
+check every other registry entry that still uses `quadEdge` `'ab'` and list
+them for him.
 
 1. Ask, or read from image E, which start-cap feature the label anchors on. If
    nobody says, use the midpoint of the start cap: the middle column's cap arc
