@@ -1,13 +1,17 @@
 import { describe, it, expect } from '@jest/globals';
 import {
 	addGcs,
+	changeGcsSymmetry,
 	deleteGcs,
+	gcsEndLimits,
+	gcsSymmetryWedge,
 	moveGcs,
 	setAllGcsBlends,
 	setGcsBlend,
 	setGcsLevel,
 	setPrimary
 } from '../gcs-editor';
+import { applyLimits } from '../path-editor';
 import { defaultGcsBlend } from '#lib/gcs/gcs-blend.js';
 import { generateDefaultRadialShapeConfig } from '#lib/shades-config.js';
 import type { ShapeConfig } from '#lib/types.js';
@@ -91,5 +95,91 @@ describe('gcs-editor', () => {
 		const out = setAllGcsBlends([mk(1), mk(2), mk(3)], { mode: 'linear' });
 		expect(out.map((s) => s.blend?.mode)).toEqual(['linear', 'linear', 'linear']);
 		expect(out[0].blend).not.toBe(out[1].blend);
+	});
+});
+
+describe('gcsEndLimits / gcsSymmetryWedge / changeGcsSymmetry', () => {
+	const drag = (
+		shape: ShapeConfig,
+		curveIndex: number,
+		pointIndex: number,
+		to: { x: number; y: number }
+	) =>
+		applyLimits({
+			limits: gcsEndLimits(shape),
+			curveDef: shape.curves,
+			curveIndex,
+			pointIndex,
+			newPoint: { ...shape.curves[curveIndex].points[pointIndex], ...to },
+			oldPoint: shape.curves[curveIndex].points[pointIndex]
+		});
+	const lateral = (): ShapeConfig => changeGcsSymmetry(mk(1), 'lateral');
+	const last = (curves: ShapeConfig['curves']) => curves[curves.length - 1].points[3];
+
+	it('switching to lateral builds a half circle from (0, 100) to (0, −100) on the −x side', () => {
+		const shape = lateral();
+		expect(shape.symmetry).toBe('lateral');
+		expect(shape.symmetryNumber).toBe(1);
+		expect(shape.curves[0].points[0].x).toBeCloseTo(0);
+		expect(shape.curves[0].points[0].y).toBeCloseTo(100);
+		expect(last(shape.curves).x).toBeCloseTo(0);
+		expect(last(shape.curves).y).toBeCloseTo(-100);
+		expect(shape.curves[0].points[1].x).toBeLessThan(0);
+	});
+
+	it('switching from lateral to radial-lateral rebuilds with at least 3 repeats', () => {
+		const shape = changeGcsSymmetry(lateral(), 'radial-lateral');
+		expect(shape.symmetryNumber).toBe(3);
+	});
+
+	it('switching to asymmetric keeps the closed default loop', () => {
+		const shape = changeGcsSymmetry(lateral(), 'asymmetric');
+		expect(shape.curves[0].points[0]).toEqual({ ...last(shape.curves), pointType: undefined });
+	});
+
+	it('a rebuild keeps the shape id, primary flag, level and blend', () => {
+		const blend = defaultGcsBlend();
+		const shape = changeGcsSymmetry(mk(7, { isPrimary: true, level: 3, blend }), 'lateral');
+		expect(shape.id).toBe(7);
+		expect(shape.isPrimary).toBe(true);
+		expect(shape.level).toBe(3);
+		expect(shape.blend).toEqual(blend);
+	});
+
+	it('lateral lock pins a dragged start anchor to the +y ray', () => {
+		const curves = drag(lateral(), 0, 0, { x: 30, y: 80 });
+		expect(curves[0].points[0].x).toBeCloseTo(0);
+		expect(curves[0].points[0].y).toBeCloseTo(Math.hypot(30, 80));
+	});
+
+	it('lateral lock pins the end anchor to the −y ray without coupling radii', () => {
+		const shape = lateral();
+		const lastCurve = shape.curves.length - 1;
+		const curves = drag(shape, lastCurve, 3, { x: -20, y: -50 });
+		expect(last(curves).x).toBeCloseTo(0);
+		expect(last(curves).y).toBeCloseTo(-Math.hypot(20, 50));
+		expect(curves[0].points[0].y).toBeCloseTo(100);
+	});
+
+	it('asymmetric has no end lock', () => {
+		const shape = changeGcsSymmetry(mk(1), 'asymmetric');
+		const curves = drag(shape, 0, 0, { x: 33, y: 44 });
+		expect(curves[0].points[0].x).toBe(33);
+		expect(curves[0].points[0].y).toBe(44);
+		expect(gcsSymmetryWedge(shape)).toBeUndefined();
+	});
+
+	it('radial keeps coupled radii', () => {
+		const shape = mk(1);
+		const curves = drag(shape, 0, 0, { x: 0, y: 150 });
+		expect(Math.hypot(last(curves).x, last(curves).y)).toBeCloseTo(150);
+	});
+
+	it('wedge angles', () => {
+		expect(gcsSymmetryWedge(lateral())).toBeCloseTo(Math.PI);
+		expect(gcsSymmetryWedge(mk(1))).toBeCloseTo(Math.PI / 2);
+		expect(gcsSymmetryWedge(generateDefaultRadialShapeConfig(5, sm, 'radial-lateral'))).toBeCloseTo(
+			Math.PI / 5
+		);
 	});
 });

@@ -11,10 +11,7 @@
 		SuperGlobuleConfig
 	} from '#lib/types.js';
 	import { isCurveSampleMethodMethod } from '#lib/types.js';
-	import {
-		generateDefaultAsymmetricShapeConfig,
-		generateDefaultRadialShapeConfig
-	} from '#lib/shades-config.js';
+	import { generateDefaultRadialShapeConfig } from '#lib/shades-config.js';
 	import NumberInput from '../../controls/super-control/NumberInput.svelte';
 	import Container from './Container.svelte';
 	import Editor from './Editor.svelte';
@@ -24,8 +21,7 @@
 		allPointsInUnitSquare,
 		lockEndPoints,
 		neighborPointMatch,
-		pointOnRay,
-		radialEndLock
+		pointOnRay
 	} from './path-editor';
 	import { pathFromCurves, radializeCurves } from './curve-preview';
 	import { isReflectedSymmetry, radialUnitAngle } from '#lib/geometry/radial-shape.js';
@@ -38,7 +34,10 @@
 	import { selectedGcsIndex } from './gcs-editor-store';
 	import {
 		addGcs,
+		changeGcsSymmetry,
 		deleteGcs,
+		gcsEndLimits,
+		gcsSymmetryWedge,
 		moveGcs,
 		setAllGcsBlends,
 		setGcsBlend,
@@ -189,25 +188,7 @@
 
 	const setSymmetry = (event: Event) => {
 		const value = (event.target as HTMLSelectElement).value as ShapeConfig['symmetry'];
-		updateShape((shape) => {
-			if (value === shape.symmetry) return shape;
-			// Radial and asymmetric shapes have incompatible curve layouts, so switching
-			// between those families rebuilds from the matching default.
-			const wasRadial = shape.symmetry === 'radial' || shape.symmetry === 'radial-lateral';
-			const isNowRadial = value === 'radial' || value === 'radial-lateral';
-			// Reflected and unreflected runs span different angles (half wedge vs
-			// whole), so crossing that boundary needs a rebuild too, not just a
-			// relabel.
-			const reflectionChanged = isReflectedSymmetry(shape.symmetry) !== isReflectedSymmetry(value);
-			if (wasRadial === isNowRadial && !reflectionChanged) return { ...shape, symmetry: value };
-			return isNowRadial
-				? generateDefaultRadialShapeConfig(
-						Math.max(3, shape.symmetryNumber),
-						shape.sampleMethod,
-						value
-					)
-				: { ...generateDefaultAsymmetricShapeConfig(shape.sampleMethod), symmetry: value };
-		});
+		updateShape((shape) => changeGcsSymmetry(shape, value));
 	};
 
 	const setSampleMethod = (event: Event) => {
@@ -321,11 +302,9 @@
 		size: { width: 160, height: 160 }
 	};
 
-	let limits = $derived(
-		isRadial
-			? [radialEndLock(unitAngle, { coupleRadius: !isReflected }), neighborPointMatch]
-			: [neighborPointMatch]
-	);
+	let limits = $derived(shapeConfig ? gcsEndLimits(shapeConfig) : [neighborPointMatch]);
+	// Lateral authors half the outline too, so it gets the mirrored preview.
+	let showShapeOverlay = $derived(!!shapeConfig && gcsSymmetryWedge(shapeConfig) !== undefined);
 </script>
 
 <Editor>
@@ -415,7 +394,7 @@
 						showCurveTools
 						showPointInputsToggle
 						editorId="globule-cross-section"
-						overlay={isRadial ? shapeOverlay : undefined}
+						overlay={showShapeOverlay ? shapeOverlay : undefined}
 					>
 						<circle cx="0" cy="0" r="3" stroke="black" stroke-width="0.5" fill="none" />
 					</PathEditor>
