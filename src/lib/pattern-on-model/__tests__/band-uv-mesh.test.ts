@@ -3,8 +3,10 @@ import { generateSuperGlobule } from '#lib/generate-superglobule.js';
 import {
 	generateDefaultGlobulePatternConfig,
 	generateDefaultSuperGlobuleConfig,
-	defaultOutlinedPatternConfig
+	defaultOutlinedPatternConfig,
+	tiledPatternConfigs
 } from '#lib/shades-config.js';
+import { deepClone } from '#lib/deep-clone.js';
 import { generateProjectionPattern } from '#lib/cut-pattern/generate-pattern.js';
 import {
 	bandSpaceForTubes,
@@ -14,7 +16,7 @@ import {
 import type { SuperGlobuleProjectionCutPattern } from '#lib/stores/superGlobuleStores.js';
 import type { Tube } from '#lib/projection-geometry/types.js';
 import type { GlobulePatternConfig, PipelineGates } from '#lib/types.js';
-import { buildPatternBandMesh, fitFlatToPath } from '../band-uv-mesh';
+import { buildEdgeIndex, buildPatternBandMesh, fitFlatToPath } from '../band-uv-mesh';
 
 const gates: PipelineGates = { globuleTube: false, projection: true, voronoi: false };
 const RANGE = { tubes: undefined, bands: undefined, facets: undefined };
@@ -117,5 +119,49 @@ describe('buildPatternBandMesh on real geometry', () => {
 		const result = judge(setup(config));
 		expect(result.meshes).toBeGreaterThan(100);
 		expect(result.worst).toBeLessThan(1e-6);
+	});
+});
+
+describe('buildPatternBandMesh: strokes reaching into neighbouring facets', () => {
+	const withEdges = (key: string) => {
+		const config = generateDefaultGlobulePatternConfig();
+		config.patternTypeConfig = deepClone(tiledPatternConfigs[key]);
+		const ctx = setup(config);
+		const edges = buildEdgeIndex(
+			ctx.tubes.flatMap((t) => t.bands.flatMap((b) => b.facets.map((f) => f.triangle)))
+		);
+		let extras = 0;
+		let worst = 0;
+		for (const band of ctx.bands) {
+			if (band.error) continue;
+			const real = patternBandToReal(ctx.space, band.address)!;
+			const facets = ctx.tubes[real.tube].bands[real.band].facets;
+			const plain = buildPatternBandMesh(band, facets)!;
+			const mesh = buildPatternBandMesh(band, facets, edges)!;
+			expect(mesh).toBeDefined();
+			// The band's own triangles come first, unchanged.
+			expect(Array.from(mesh.facetIndices.slice(0, plain.facetIndices.length))).toEqual(
+				Array.from(plain.facetIndices)
+			);
+			extras += mesh.facetIndices.filter((i) => i < 0).length;
+			worst = Math.max(worst, isometryGap(mesh, fitFlatToPath(band)!.s));
+		}
+		return { extras, worst };
+	};
+
+	it('HexParquet2b (lines laid in from side partners) textures neighbour triangles isometrically', () => {
+		const { extras, worst } = withEdges('tiledHexparquet2bPattern-0');
+		expect(extras).toBeGreaterThan(0);
+		expect(worst).toBeLessThan(1e-4);
+	});
+
+	it('Flower of Life arcs reaching past the band texture neighbour triangles isometrically', () => {
+		const { extras, worst } = withEdges('tiledFlowerOfLifePattern-0');
+		expect(extras).toBeGreaterThan(0);
+		expect(worst).toBeLessThan(1e-4);
+	});
+
+	it('a pattern whose lines stay inside its quads reaches no neighbours', () => {
+		expect(withEdges('tiledHexPattern-1').extras).toBe(0);
 	});
 });

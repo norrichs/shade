@@ -1,11 +1,13 @@
 <script lang="ts">
 	/**
 	 * View → "Pattern on model": every pattern band rasterised (raw strokes, no
-	 * Prepare union) onto the 3D band it was cut from, as a decal LAYER over the
-	 * normal band meshes. UVs are the band's own path space
+	 * Prepare union) onto the 3D band it was cut from — and onto the neighbouring
+	 * triangles its adjusted strokes reach — as a decal LAYER over the normal band
+	 * meshes. UVs are the band's own path space
 	 * (`buildPatternBandMesh`), so the GPU clips anything that spills past the
 	 * band. Strokes are black, holes fully transparent (alphaTest); the layer sits
-	 * exactly on the band surface.
+	 * on the band surface, drawn before the translucent model so the far side's
+	 * lattice shows through it.
 	 *
 	 * The normal meshes underneath keep picking and highlighting; they draw in
 	 * `materials.patternModel` (user colour/opacity) where they would otherwise
@@ -43,8 +45,11 @@
 		patternBandToReal
 	} from '#lib/cut-pattern/pattern-band-space.js';
 	import {
+		buildEdgeIndex,
 		buildPatternBandMesh,
-		type PatternBandMesh
+		isOutlinedBand,
+		type PatternBandMesh,
+		type Tri3
 	} from '#lib/pattern-on-model/band-uv-mesh.js';
 	import { rasterizeBand } from '#lib/pattern-on-model/rasterize-band.js';
 	import type { BandCutPattern } from '#lib/types.js';
@@ -54,6 +59,10 @@
 	const HOLE_COLOR = 'rgba(0, 0, 0, 0)';
 	/** Selection render mode: the pattern on bands that are neither highlighted nor filtered. */
 	const GHOST_OPACITY = 0.08;
+	/** Before the translucent model material (see the material notes in `build`). */
+	const LATTICE_ORDER = -1;
+	/** A ghosted lattice writes no depth, so it draws after the model, on top of it. */
+	const GHOST_ORDER = 1;
 	const noRaycast = () => {};
 
 	const { invalidate } = useThrelte();
@@ -85,17 +94,22 @@
 		dispose(previous);
 	};
 
-	/** Outlined bands lead with an outline facet that has no quad. */
-	const isOutlined = (band: BandCutPattern) =>
-		!!band.facets[0] && !band.facets[0].quad && band.facets.some((f) => f.quad);
-
 	type Mapped = { band: BandCutPattern; real: GlobuleAddress_Band; mapped: PatternBandMesh };
 
-	/** Every pattern band with its real 3D band and UV mesh. */
+	/**
+	 * Every pattern band with its real 3D band and UV mesh. Each mesh also covers
+	 * the neighbouring 3D triangles its adjusted strokes reach into, so lines a
+	 * pattern extends into the next facet or band show where they are glued.
+	 */
 	const mapBands = (): Mapped[] => {
-		const out: Mapped[] = [];
 		const spaceOf = $patternBandSpaces;
 		const sg = $superGlobuleStore;
+		const resolved: {
+			band: BandCutPattern;
+			real: GlobuleAddress_Band;
+			facets: { triangle: Tri3 }[];
+		}[] = [];
+		const globules: number[] = [];
 		for (const tube of $collatedTubesStore) {
 			for (const band of tube.bands) {
 				if (band.error) continue;
@@ -105,9 +119,20 @@
 					real.band
 				];
 				if (!realBand) continue;
-				const mapped = buildPatternBandMesh(band, realBand.facets);
-				if (mapped) out.push({ band, real, mapped });
+				if (!globules.includes(real.globule)) globules.push(real.globule);
+				resolved.push({ band, real, facets: realBand.facets });
 			}
+		}
+		const triangles: Tri3[] = [];
+		for (const globule of globules)
+			for (const tube of tubesForGeometrySource(sg, source, globule) ?? [])
+				for (const realBand of tube.bands)
+					for (const facet of realBand.facets) triangles.push(facet.triangle);
+		const edges = buildEdgeIndex(triangles);
+		const out: Mapped[] = [];
+		for (const { band, real, facets } of resolved) {
+			const mapped = buildPatternBandMesh(band, facets, edges);
+			if (mapped) out.push({ band, real, mapped });
 		}
 		return out;
 	};
@@ -139,7 +164,7 @@
 					density,
 					color: LATTICE_COLOR,
 					holeColor: HOLE_COLOR,
-					outlined: isOutlined(band)
+					outlined: isOutlinedBand(band)
 				})
 			);
 			texture.colorSpace = SRGBColorSpace;
@@ -160,17 +185,24 @@
 				// light throws the lattice.
 				alphaTest: 0.2,
 				alphaToCoverage: true,
-				// Coplanar with the band, so draw ORDER decides who wins, not an
-				// offset: as a transparent pass with renderOrder 1 the layer draws
-				// after the (transparent) model material and, at equal depth, on top
-				// of it. Opaque, it would draw first and the base would wash it out.
+				// Coplanar with the band. The lattice is a cut-out (alphaTest), so it
+				// draws FIRST (renderOrder -1) and writes depth like an opaque
+				// surface, nudged toward the camera by a polygon offset: the
+				// translucent model material drawn after it then cannot paint over
+				// the near lattice (it fails the depth test there) but does tint the
+				// far lattice seen through the model, as paper would. Drawn after
+				// the model instead, the near model surface's depth hid the far
+				// lattice entirely. `transparent` stays on for the ghost fade.
 				transparent: true,
+				polygonOffset: true,
+				polygonOffsetFactor: -1,
+				polygonOffsetUnits: -4,
 				side: DoubleSide,
 				roughness: 0.85,
 				metalness: 0
 			});
 			const mesh = new Mesh(geometry, material);
-			mesh.renderOrder = 1;
+			mesh.renderOrder = LATTICE_ORDER;
 			mesh.castShadow = true;
 			mesh.receiveShadow = true;
 			// The normal band meshes underneath take the clicks.
@@ -222,6 +254,7 @@
 			const ghost = state.selectionView && !marked;
 			material.depthWrite = !ghost;
 			material.opacity = ghost ? GHOST_OPACITY : 1;
+			child.renderOrder = ghost ? GHOST_ORDER : LATTICE_ORDER;
 		}
 		// Threlte renders on demand; an in-place material edit asks for no frame.
 		invalidate();
