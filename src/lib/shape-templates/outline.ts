@@ -134,6 +134,13 @@ export const sampleOutline = (d: string, maxSpacing: number): Outline => {
 	return withLengths(points, closed);
 };
 
+/** An outline from points (a closed one doesn't repeat its first point). */
+export const makeOutline = (points: Vec[], closed: boolean): Outline =>
+	withLengths(
+		points.map((p) => ({ x: p.x, y: p.y })),
+		closed
+	);
+
 export const mapOutline = (o: Outline, f: (p: Vec) => Vec): Outline =>
 	withLengths(o.points.map(f), o.closed);
 
@@ -172,30 +179,49 @@ export const pointAt = (o: Outline, t: number): Vec => {
 	return { x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f };
 };
 
+/**
+ * The closest point on the outline to `p`. This is the optimizer's hot loop, so
+ * it allocates nothing per edge and compares squared distances (`Math.hypot`
+ * is slow in V8).
+ */
 export const nearestOnOutline = (
 	o: Outline,
 	p: Vec
 ): { t: number; point: Vec; distance: number } => {
-	let best = { t: 0, point: { ...o.points[0] }, distance: Infinity };
+	const { points, cum } = o;
+	const n = points.length;
+	if (n === 0) return { t: 0, point: { x: NaN, y: NaN }, distance: Infinity };
 	const edges = edgeCount(o);
-	if (edges <= 0 && o.points.length === 1) {
-		const q = o.points[0];
-		return { t: 0, point: { ...q }, distance: Math.hypot(p.x - q.x, p.y - q.y) };
+	let bestD2 = Infinity;
+	let bestEdge = 0;
+	let bestF = 0;
+	let bestX = points[0].x;
+	let bestY = points[0].y;
+	if (edges <= 0) {
+		bestD2 = (p.x - bestX) ** 2 + (p.y - bestY) ** 2;
 	}
 	for (let i = 0; i < edges; i++) {
-		const a = o.points[i];
-		const b = edgeEnd(o, i);
+		const a = points[i];
+		const b = points[i + 1 === n ? 0 : i + 1];
 		const dx = b.x - a.x;
 		const dy = b.y - a.y;
 		const len2 = dx * dx + dy * dy;
-		const f = len2 > 0 ? Math.min(Math.max(((p.x - a.x) * dx + (p.y - a.y) * dy) / len2, 0), 1) : 0;
-		const q = { x: a.x + dx * f, y: a.y + dy * f };
-		const distance = Math.hypot(p.x - q.x, p.y - q.y);
-		if (distance < best.distance) {
-			best = { t: edgeStartT(o, i) + f * (edgeEndT(o, i) - edgeStartT(o, i)), point: q, distance };
+		let f = len2 > 0 ? ((p.x - a.x) * dx + (p.y - a.y) * dy) / len2 : 0;
+		f = f < 0 ? 0 : f > 1 ? 1 : f;
+		const qx = a.x + dx * f;
+		const qy = a.y + dy * f;
+		const d2 = (p.x - qx) * (p.x - qx) + (p.y - qy) * (p.y - qy);
+		if (d2 < bestD2) {
+			bestD2 = d2;
+			bestEdge = i;
+			bestF = f;
+			bestX = qx;
+			bestY = qy;
 		}
 	}
-	return best;
+	const t0 = cum[bestEdge] ?? 0;
+	const t1 = bestEdge + 1 < n ? cum[bestEdge + 1] : o.length;
+	return { t: t0 + bestF * (t1 - t0), point: { x: bestX, y: bestY }, distance: Math.sqrt(bestD2) };
 };
 
 const unit = (v: Vec): Vec => {

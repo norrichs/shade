@@ -48,7 +48,9 @@ const normalize = (v: Vec): Vec => {
 const chordParams = (samples: Vec[]): number[] => {
 	const u = [0];
 	for (let i = 1; i < samples.length; i++) {
-		u.push(u[i - 1] + Math.hypot(samples[i].x - samples[i - 1].x, samples[i].y - samples[i - 1].y));
+		const dx = samples[i].x - samples[i - 1].x;
+		const dy = samples[i].y - samples[i - 1].y;
+		u.push(u[i - 1] + Math.sqrt(dx * dx + dy * dy));
 	}
 	const total = u[u.length - 1];
 	return total > EPS ? u.map((v) => v / total) : u.map((_, i) => i / Math.max(1, u.length - 1));
@@ -116,11 +118,14 @@ const errors = (samples: Vec[], u: number[], p: [Vec, Vec, Vec, Vec]) => {
 	let sum = 0;
 	samples.forEach((s, i) => {
 		const q = bezierPoint(...p, u[i]);
-		const d = Math.hypot(q.x - s.x, q.y - s.y);
-		max = Math.max(max, d);
-		sum += d * d;
+		const d2 = (q.x - s.x) * (q.x - s.x) + (q.y - s.y) * (q.y - s.y);
+		max = Math.max(max, d2);
+		sum += d2;
 	});
-	return { maxError: max, rmsError: samples.length ? Math.sqrt(sum / samples.length) : 0 };
+	return {
+		maxError: Math.sqrt(max),
+		rmsError: samples.length ? Math.sqrt(sum / samples.length) : 0
+	};
 };
 
 /**
