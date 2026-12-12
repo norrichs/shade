@@ -26,6 +26,22 @@ const openSilhouetteEditor = async (page: Page): Promise<Locator> => {
 	return editor;
 };
 
+const openGcsEditor = async (page: Page): Promise<Locator> => {
+	await page.goto('/designer2');
+	await page.evaluate(() => localStorage.removeItem('shades:path-editor-ui:v1'));
+	await page.reload();
+	await page
+		.locator('button', { hasText: /lobule/ })
+		.first()
+		.click();
+	const editor = page
+		.locator('.container')
+		.filter({ has: page.locator('[data-testid=template-file]') })
+		.first();
+	await editor.waitFor();
+	return editor;
+};
+
 const loadTemplate = async (editor: Locator, file: string) => {
 	await editor.locator('[data-testid=template-file]').setInputFiles(fixture(file));
 	await editor.locator('[data-testid=template-layer]').waitFor({ timeout: 10_000 });
@@ -120,5 +136,35 @@ test.describe('shape templates', () => {
 			'dot'
 		);
 		await expect(editor.getByRole('button', { name: 'Automatch' })).toBeEnabled();
+	});
+
+	test('GCS templates are per shape', async ({ page }) => {
+		const editor = await openGcsEditor(page);
+		await loadTemplate(editor, 'template-circle.svg');
+		await page.locator('.gcs-strip-buttons button', { hasText: '+' }).click();
+		// The new shape is selected and has no template of its own.
+		await expect(editor.locator('[data-testid=template-layer]')).toHaveCount(0);
+		await page.locator('.gcs-strip-buttons button').first().click();
+		await expect(editor.locator('[data-testid=template-layer]')).toHaveCount(1);
+	});
+
+	test('a radial GCS automatch keeps its ends on the wedge rays', async ({ page }) => {
+		const editor = await openGcsEditor(page);
+		await page.locator('select:has(option[value="radial-lateral"])').first().selectOption('radial');
+		await loadTemplate(editor, 'template-circle.svg');
+		const frame = await editor.locator('.template-controls polygon.body').getAttribute('points');
+		const xs = (frame ?? '').split(' ').map((pair) => Number(pair.split(',')[0]));
+		const radius = (Math.max(...xs) - Math.min(...xs)) / 2;
+		// The red crosshair and wedge rays show while the template is unlocked.
+		await expect(editor.locator('.guides line')).toHaveCount(4);
+
+		await editor.getByRole('button', { name: 'Lock template' }).click();
+		await editor.getByRole('button', { name: 'Automatch' }).click();
+		await expect(editor.locator('.message')).toHaveText(/Matched/);
+		const points = anchors((await curvePath(editor).getAttribute('d')) ?? '');
+		// The first anchor sits on the +y ray (x = 0); every anchor on the circle,
+		// which Fit centred on the origin.
+		expect(Math.abs(points[0].x)).toBeLessThan(1e-6);
+		for (const p of points) expect(Math.abs(Math.hypot(p.x, p.y) - radius)).toBeLessThan(1);
 	});
 });

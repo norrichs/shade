@@ -303,6 +303,12 @@
 	};
 
 	let limits = $derived(shapeConfig ? gcsEndLimits(shapeConfig) : [neighborPointMatch]);
+	// Templates are per shape, though zoom and pan are shared by all of them.
+	// Shape ids survive reordering (`addGcs` numbers copies); a shape without one
+	// falls back to its index.
+	let gcsTemplateKey = $derived(
+		`globule-cross-section:${$superConfigStore.subGlobuleConfigs[sgIndex]?.id ?? sgIndex}:${shapeConfig?.id ?? `#${selected}`}`
+	);
 	// Lateral authors half the outline too, so it gets the mirrored preview.
 	let showShapeOverlay = $derived(!!shapeConfig && gcsSymmetryWedge(shapeConfig) !== undefined);
 </script>
@@ -394,6 +400,8 @@
 						showCurveTools
 						showPointInputsToggle
 						editorId="globule-cross-section"
+						templateKey={gcsTemplateKey}
+						templateWedge={gcsSymmetryWedge(shapeConfig)}
 						overlay={showShapeOverlay ? shapeOverlay : undefined}
 					>
 						<circle cx="0" cy="0" r="3" stroke="black" stroke-width="0.5" fill="none" />

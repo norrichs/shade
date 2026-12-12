@@ -3,11 +3,7 @@
  * subpaths, or a raster image URL with its pixel size. Cached per asset for the
  * session, so switching panels or shapes doesn't re-parse.
  */
-import {
-	getTemplateAsset,
-	type TemplateAsset,
-	type TemplateKind
-} from '#lib/shape-templates/template-asset-store.js';
+import { getTemplateAsset, type TemplateAsset } from '#lib/shape-templates/template-asset-store.js';
 import { extractSvgPaths, TemplateParseError } from '#lib/shape-templates/svg-extract.js';
 import { buildTemplatePaths, type Rect, type TemplatePath } from '#lib/shape-templates/outline.js';
 
@@ -64,5 +60,3 @@ export const preloadTemplate = (asset: TemplateAsset): Promise<LoadedTemplate> =
 	pending.catch(() => cache.delete(asset.id));
 	return pending;
 };
-
-export type { TemplateKind };

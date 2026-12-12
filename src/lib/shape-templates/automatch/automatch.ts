@@ -41,7 +41,7 @@ import {
 import { constrainCurves, isClosedRun } from './constrain';
 import { fitHandles, sampleBezier } from './fit-segment';
 
-export type AutomatchOptions = {
+type AutomatchOptions = {
 	/** A node becomes a corner when the outline turns more than this (radians). Default 35°. */
 	cornerAngle?: number;
 	/** Slide sweeps over all nodes. Default 40. */
