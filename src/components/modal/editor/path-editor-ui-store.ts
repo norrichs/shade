@@ -13,6 +13,7 @@
  */
 import { writable } from 'svelte/store';
 import { MAX_ZOOM, MIN_SIZE, MIN_ZOOM, type PathEditorViewState } from './path-editor-view';
+import { parseTemplates, type PathEditorTemplateState } from './template-state';
 
 export type PointInputMode = 'inline' | 'outrigger';
 
@@ -21,6 +22,8 @@ export type PathEditorUiState = {
 	pointInputMode: PointInputMode;
 	/** Zoom, pan and size. Absent means the default size, framed by Fit. */
 	view?: PathEditorViewState;
+	/** Shape templates under the curve, by template key (see `template-state.ts`). */
+	templates?: Record<string, PathEditorTemplateState>;
 };
 
 export const PATH_EDITOR_UI_STORAGE_KEY = 'shades:path-editor-ui:v1';
@@ -70,6 +73,8 @@ export const parsePersistedUiState = (raw: string | null): Record<string, PathEd
 		};
 		const view = parseView(entry.view);
 		if (view) state.view = view;
+		const templates = parseTemplates(entry.templates);
+		if (templates) state.templates = templates;
 		result[editorId] = state;
 	}
 	return result;
@@ -124,5 +129,34 @@ export const resetPathEditorView = (editorId: string) => {
 		const current = state[editorId];
 		if (!current?.view) return state;
 		return { ...state, [editorId]: { ...current, view: undefined } };
+	});
+};
+
+/**
+ * Add, patch or (with `null`) remove one template. A patch for a template
+ * that doesn't exist is ignored; add it whole first.
+ */
+export const setTemplateState = (
+	editorId: string,
+	templateKey: string,
+	patch: Partial<PathEditorTemplateState> | PathEditorTemplateState | null
+) => {
+	pathEditorUiStore.update((state) => {
+		const entry = { ...defaultPathEditorUiState(), ...state[editorId] };
+		const templates = { ...entry.templates };
+		if (patch === null) {
+			if (!(templateKey in templates)) return state;
+			delete templates[templateKey];
+		} else if (templates[templateKey]) {
+			templates[templateKey] = { ...templates[templateKey], ...patch };
+		} else if ('assetId' in patch && 'transform' in patch && 'kind' in patch) {
+			templates[templateKey] = patch as PathEditorTemplateState;
+		} else {
+			return state;
+		}
+		const next = { ...entry };
+		if (Object.keys(templates).length) next.templates = templates;
+		else delete next.templates;
+		return { ...state, [editorId]: next };
 	});
 };
