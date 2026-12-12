@@ -2,6 +2,7 @@ import { describe, it, expect } from '@jest/globals';
 import { sampleOutline } from '../outline';
 import {
 	displayToTemplate,
+	fitKeepingShape,
 	fitTemplateTransform,
 	outlineToModel,
 	templateToDisplay,
@@ -91,5 +92,22 @@ describe('outlineToModel', () => {
 			reflect
 		);
 		expect(model.points[0].y).toBeGreaterThan(model.points[model.points.length - 1].y);
+	});
+});
+
+describe('fitKeepingShape', () => {
+	it('keeps rotation and the X:Y ratio while fitting the rotated extent', () => {
+		const t = { x: 999, y: 999, scaleX: 4, scaleY: 1, rotation: 90 };
+		const fitted = fitKeepingShape(
+			t,
+			{ x: 0, y: 0, width: 10, height: 10 },
+			{ left: 0, top: 0, width: 100, height: 20 }
+		);
+		expect(fitted.rotation).toBe(90);
+		expect(fitted.scaleX / fitted.scaleY).toBeCloseTo(4);
+		// Rotated 90°, the 40-wide template is 40 tall: height decides (20 / 40 · 0.9).
+		expect(fitted.scaleX).toBeCloseTo(4 * 0.45);
+		expect(fitted.x).toBe(50);
+		expect(fitted.y).toBe(10);
 	});
 });

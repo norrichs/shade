@@ -80,3 +80,38 @@ export const outlineToModel = (
 	const toDisplay = templateToDisplay(t, centre);
 	return mapOutline(o, (p) => displayToModel(toDisplay(p)));
 };
+
+/**
+ * Centres the template in the content and rescales it to fit, keeping its
+ * rotation and its X:Y scale ratio (Reset is `fitTemplateTransform`).
+ */
+export const fitKeepingShape = (
+	t: TemplateTransform,
+	bounds: Rect,
+	contentBounds: { left: number; top: number; width: number; height: number },
+	margin = 0.9
+): TemplateTransform => {
+	const centre = boundsCentre(bounds);
+	const place = templateToDisplay({ ...t, x: 0, y: 0 }, centre);
+	const corners = [
+		{ x: bounds.x, y: bounds.y },
+		{ x: bounds.x + bounds.width, y: bounds.y },
+		{ x: bounds.x + bounds.width, y: bounds.y + bounds.height },
+		{ x: bounds.x, y: bounds.y + bounds.height }
+	].map(place);
+	const width = Math.max(...corners.map((p) => p.x)) - Math.min(...corners.map((p) => p.x));
+	const height = Math.max(...corners.map((p) => p.y)) - Math.min(...corners.map((p) => p.y));
+	const ratios = [
+		width > 0 ? contentBounds.width / width : Infinity,
+		height > 0 ? contentBounds.height / height : Infinity
+	];
+	const fit = Math.min(...ratios);
+	const factor = Number.isFinite(fit) ? fit * margin : 1;
+	return {
+		...t,
+		x: contentBounds.left + contentBounds.width / 2,
+		y: contentBounds.top + contentBounds.height / 2,
+		scaleX: t.scaleX * factor,
+		scaleY: t.scaleY * factor
+	};
+};

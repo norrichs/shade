@@ -5,11 +5,14 @@
 	let {
 		curveDef,
 		onChangeCurveDef,
-		id = undefined
+		id = undefined,
+		insertEnabled = true
 	}: {
 		curveDef: BezierConfig[];
 		onChangeCurveDef: (curveDef: BezierConfig[]) => void;
 		id?: string | undefined;
+		/** Off while a template is being placed, so clicks reach the template instead. */
+		insertEnabled?: boolean;
 	} = $props();
 
 	let hover = $state(false);
@@ -34,7 +37,7 @@
 	let pathString = $derived(getPathString(curveDef));
 </script>
 
-<g fill="none">
+<g fill="none" style:pointer-events={insertEnabled ? undefined : 'none'}>
 	<!-- svelte-ignore a11y_no_static_element_interactions -->
 	<!-- svelte-ignore a11y_click_events_have_key_events -->
 	<path

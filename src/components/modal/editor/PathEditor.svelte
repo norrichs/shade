@@ -50,6 +50,29 @@
 	import ViewControls from './ViewControls.svelte';
 	import DirectionLines from './DirectionLines.svelte';
 	import DraggablePoint from './DraggablePoint.svelte';
+	import TemplateLayer from './template/TemplateLayer.svelte';
+	import TemplateToolbar from './template/TemplateToolbar.svelte';
+	import { loadTemplate, preloadTemplate, type LoadedTemplate } from './template/load-template';
+	import {
+		clearRevert,
+		newTemplateState,
+		revertAvailable,
+		stashForRevert,
+		takeRevert,
+		type PathEditorTemplateState
+	} from './template-state';
+	import { setTemplateState } from './path-editor-ui-store';
+	import { pointOnRay } from './path-editor';
+	import { putTemplateAsset } from '#lib/shape-templates/template-asset-store.js';
+	import { sampleOutline, type Vec } from '#lib/shape-templates/outline.js';
+	import {
+		boundsCentre,
+		fitKeepingShape,
+		fitTemplateTransform,
+		outlineToModel,
+		type TemplateTransform
+	} from '#lib/shape-templates/template-transform.js';
+	import { automatch, type AutomatchFailure } from '#lib/shape-templates/automatch/automatch.js';
 
 	/**
 	 * What an overlay snippet is handed.
@@ -104,7 +127,9 @@
 		editorId,
 		overlay = undefined,
 		overlayAbove = undefined,
-		closed = false
+		closed = false,
+		templateKey = undefined,
+		templateWedge = undefined
 	}: {
 		curveDef: BezierConfig[];
 		config: PathEditorConfig;
@@ -153,6 +178,17 @@
 		 * this on (`closeLoop`); the editor keeps them closed from there.
 		 */
 		closed?: boolean;
+		/**
+		 * Which shape template this editor shows; defaults to `editorId`. An
+		 * editor that edits several shapes in turn (GCS) passes a per-shape key.
+		 */
+		templateKey?: string;
+		/**
+		 * The symmetry wedge the run authors, in model radians from +y toward −x.
+		 * Automatch fits only that wedge of the template, and the wedge rays are
+		 * drawn while the template is unlocked so it can be lined up.
+		 */
+		templateWedge?: number;
 	} = $props();
 
 	let canv = $derived(getCanvas(config));
@@ -198,12 +234,14 @@
 	const handleUpdateDisplayCurveDef = (displayed: BezierConfig[]) => {
 		const next = reflectCurves(displayed);
 		if (!accepts(next)) return;
+		clearRevert(tKey);
 		curveDef = next;
 		onChangeCurveDef(curveDef);
 	};
 
 	const handleUpdateCurveDef = (newCurveDef: BezierConfig[]) => {
 		if (!accepts(newCurveDef)) return;
+		clearRevert(tKey);
 		curveDef = newCurveDef;
 		onChangeCurveDef(curveDef);
 	};
@@ -218,6 +256,8 @@
 		// them from emitting a spurious change between the two clicks.
 		const current = curveDef[curveIndex].points[pointIndex];
 		if (current.x === newPoint.x && current.y === newPoint.y) return false;
+		// Any hand edit ends the chance to revert the last automatch.
+		clearRevert(tKey);
 
 		if (guard) {
 			const before = curveDef;
@@ -360,6 +400,143 @@
 		if (resizing?.pointerId === event.pointerId) resizing = null;
 	};
 
+	// ---- Shape template
+
+	let tKey = $derived(templateKey ?? editorId);
+	let template = $derived<PathEditorTemplateState | undefined>(ui.templates?.[tKey]);
+	let loaded = $state<LoadedTemplate | undefined>();
+	let templateMessage = $state<{ text: string; tone: 'error' | 'info' } | undefined>();
+	let canRevert = $derived(!!$revertAvailable[tKey]);
+
+	// A primitive, so dragging the template (a new state object) doesn't reload it.
+	let templateAssetId = $derived(template?.assetId);
+	$effect(() => {
+		const assetId = templateAssetId;
+		loaded = undefined;
+		if (!assetId) return;
+		let current = true;
+		loadTemplate(assetId).then(
+			(result) => {
+				if (current) loaded = result;
+			},
+			(error: Error) => {
+				if (current) templateMessage = { text: error.message, tone: 'error' };
+			}
+		);
+		return () => {
+			current = false;
+		};
+	});
+
+	// Messages belong to one template; switching shape or file clears them.
+	$effect(() => {
+		void tKey;
+		templateMessage = undefined;
+	});
+
+	const toDisplayPoint = (p: Vec): Vec => (flipY ? { x: p.x, y: 2 * flipAxis - p.y } : p);
+	/** The content bounds as they appear on screen (flipY reflects them). */
+	let displayContent = $derived(
+		flipY
+			? {
+					...config.contentBounds,
+					top: 2 * flipAxis - config.contentBounds.top - config.contentBounds.height
+				}
+			: config.contentBounds
+	);
+
+	let templateGuides = $derived.by(() => {
+		if (templateWedge === undefined) return undefined;
+		const reach = 10 * Math.max(canv.viewBoxData.width, canv.viewBoxData.height);
+		return {
+			origin: toDisplayPoint({ x: 0, y: 0 }),
+			rays: [0, templateWedge].map((angle) => toDisplayPoint(pointOnRay(reach, angle)))
+		};
+	});
+
+	const patchTemplate = (patch: Partial<PathEditorTemplateState>) =>
+		setTemplateState(editorId, tKey, patch);
+	const setTemplateTransform = (transform: TemplateTransform) => patchTemplate({ transform });
+
+	const loadTemplateFile = async (file: File) => {
+		templateMessage = undefined;
+		try {
+			const asset = await putTemplateAsset({
+				bytes: await file.arrayBuffer(),
+				mime: file.type,
+				name: file.name
+			});
+			const geometry = await preloadTemplate(asset);
+			const state = newTemplateState(
+				asset.id,
+				asset.kind,
+				fitTemplateTransform(geometry.bounds, displayContent)
+			);
+			if (geometry.kind === 'svg' && geometry.paths.length === 1) {
+				state.selectedPathId = geometry.paths[0].id;
+			}
+			setTemplateState(editorId, tKey, null);
+			setTemplateState(editorId, tKey, state);
+			if (geometry.kind === 'svg' && geometry.paths.length > 1) {
+				templateMessage = {
+					text: `${geometry.paths.length} paths: click the one to match.`,
+					tone: 'info'
+				};
+			}
+		} catch (error) {
+			templateMessage = { text: (error as Error).message, tone: 'error' };
+		}
+	};
+
+	const AUTOMATCH_FAILURES: Record<AutomatchFailure, string> = {
+		'outline-too-short': 'That template path is too small to match.',
+		'wedge-not-spanned':
+			"The template doesn't cross both symmetry rays. Unlock it and line its centre up with the red crosshair.",
+		'guard-rejected-all': "Automatch couldn't find a fit this editor allows."
+	};
+
+	const runAutomatch = () => {
+		if (!template || loaded?.kind !== 'svg') return;
+		const path = loaded.paths.find((p) => p.id === template!.selectedPathId);
+		if (!path) return;
+		const extent = Math.max(loaded.bounds.width, loaded.bounds.height) || 1;
+		const outline = outlineToModel(
+			sampleOutline(path.d, extent / 400),
+			template.transform,
+			boundsCentre(loaded.bounds),
+			toDisplayPoint
+		);
+		const result = automatch({
+			curves: curveDef,
+			outline,
+			closed,
+			wedgeAngle: templateWedge,
+			limits,
+			guard
+		});
+		if (!result.ok) {
+			templateMessage = { text: AUTOMATCH_FAILURES[result.reason], tone: 'error' };
+			return;
+		}
+		const before = curveDef;
+		curveDef = result.curves;
+		onChangeCurveDef(curveDef);
+		stashForRevert(tKey, before);
+		const corners = result.corners.filter(Boolean).length;
+		templateMessage = {
+			text: `Matched${corners ? `, ${corners} corner${corners === 1 ? '' : 's'}` : ''}.`,
+			tone: 'info'
+		};
+	};
+
+	const revertAutomatch = () => {
+		const previous = takeRevert(tKey);
+		if (!previous) return;
+		curveDef = previous;
+		onChangeCurveDef(curveDef);
+		templateMessage = undefined;
+	};
+
 	const step = $derived(curveStep ?? canv.viewBoxData.width / 10);
 	const overlayContext = $derived({
 		curveDef: displayCurveDef,
@@ -386,11 +563,37 @@
 			preserveAspectRatio="none"
 			class="canvas"
 		>
+			{#if template?.visible && loaded}
+				<TemplateLayer
+					part="graphic"
+					{template}
+					{loaded}
+					{view}
+					guides={templateGuides}
+					onTransform={setTemplateTransform}
+					onSelectPath={(selectedPathId) => patchTemplate({ selectedPathId })}
+				/>
+			{/if}
 			{@render overlay?.(overlayContext)}
-			<CurveDefPath curveDef={displayCurveDef} onChangeCurveDef={handleUpdateDisplayCurveDef} />
+			<CurveDefPath
+				curveDef={displayCurveDef}
+				onChangeCurveDef={handleUpdateDisplayCurveDef}
+				insertEnabled={!template?.visible || template.locked}
+			/>
 			<DirectionLines curveDef={displayCurveDef} />
 			{@render overlayAbove?.(overlayContext)}
 			{@render children?.(overlayContext)}
+			{#if template?.visible && loaded}
+				<TemplateLayer
+					part="controls"
+					{template}
+					{loaded}
+					{view}
+					guides={templateGuides}
+					onTransform={setTemplateTransform}
+					onSelectPath={(selectedPathId) => patchTemplate({ selectedPathId })}
+				/>
+			{/if}
 		</svg>
 		{#each displayCurveDef as curve, curveIndex (curveIndex)}
 			{#each curve.points as point, pointIndex (pointIndex)}
@@ -463,6 +666,30 @@
 			<Button onclick={() => onChangeCurveDef(curveDef)}>Update</Button>
 		{/if}
 	</div>
+	<TemplateToolbar
+		{template}
+		{loaded}
+		compact={viewState.size.width < 240}
+		width={viewState.size.width}
+		{canRevert}
+		message={templateMessage}
+		onLoad={loadTemplateFile}
+		onPatch={patchTemplate}
+		onTransform={setTemplateTransform}
+		onAutomatch={runAutomatch}
+		onRevert={revertAutomatch}
+		onRemove={() => {
+			setTemplateState(editorId, tKey, null);
+			templateMessage = undefined;
+		}}
+		onFit={() =>
+			template &&
+			loaded &&
+			setTemplateTransform(fitKeepingShape(template.transform, loaded.bounds, displayContent))}
+		onReset={() =>
+			loaded && setTemplateTransform(fitTemplateTransform(loaded.bounds, displayContent))}
+		onSelectPath={(selectedPathId) => patchTemplate({ selectedPathId })}
+	/>
 </div>
 
 <style>
